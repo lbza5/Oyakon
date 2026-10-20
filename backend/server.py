@@ -1,35 +1,94 @@
-"""Run from original ani-cli-arabic repository root after installing requirements and fastapi/uvicorn.
-Only expose to networks you trust; providers may depend on third-party services.
-"""
+"""AniArabic API: anime discovery, episodes and playable stream metadata."""
 from dataclasses import asdict
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import JSONResponse
+from functools import lru_cache
+from html import unescape
+from urllib.parse import quote, urljoin, urlparse
+import re
+
+from bs4 import BeautifulSoup
+from fastapi import FastAPI, HTTPException, Query
 from src.providers.manager import ProviderManager
 
-app = FastAPI(title="Ani Arabic API")
+app = FastAPI(title="AniArabic API", version="0.3.0")
 ALLOWED = {"anime3rb", "anime_slayer", "hianime", "animeify"}
+
 
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "AniArabic API"}
 
+
 def provider_for(name):
     if name not in ALLOWED:
-        raise HTTPException(400, "Unknown provider")
+        raise HTTPException(status_code=400, detail="مصدر الأنمي غير معروف.")
     return ProviderManager.get_provider(name)
 
-@app.get('/search')
-def search(provider: str, q: str):
-    return [asdict(a) for a in provider_for(provider).search_anime(q[:150])]
 
-@app.get('/episodes')
+@lru_cache(maxsize=64)
+def _hianime_posters(page_url: str):
+    """Best-effort extraction of image URLs from the same HiAnime pages."""
+    provider = provider_for("hianime")
+    response = provider._get(page_url)
+    if response is None or response.status_code != 200:
+        return {}
+    soup = BeautifulSoup(response.text, "html.parser")
+    posters = {}
+    for card in soup.select(".flw-item"):
+        link = card.select_one("h3.film-name a[href]")
+        img = card.select_one("img")
+        if link is None or img is None:
+            continue
+        slug = urlparse(urljoin(provider.BASE_URL, link.get("href", ""))).path.strip("/").split("/")[-1]
+        image = (img.get("data-src") or img.get("data-original")
+                 or img.get("data-lazy-src") or img.get("src") or "")
+        image = unescape(str(image).strip())
+        if slug and image and not image.startswith("data:"):
+            posters[slug] = urljoin(provider.BASE_URL, image)
+    return posters
+
+
+def _enrich(provider_name: str, items: list, page_url: str):
+    if provider_name != "hianime" or not items:
+        return items
+    try:
+        posters = _hianime_posters(page_url)
+    except Exception:
+        posters = {}
+    for item in items:
+        if not item.get("thumbnail"):
+            item["thumbnail"] = posters.get(item.get("id", ""), "")
+    return items
+
+
+@app.get("/search")
+def search(provider: str, q: str = Query(min_length=1, max_length=150)):
+    source = provider_for(provider)
+    result = [asdict(a) for a in (source.search_anime(q.strip()) or [])]
+    if provider == "hianime":
+        url = f"{source.BASE_URL}/search?keyword={quote(q.strip())}"
+        result = _enrich(provider, result, url)
+    return result
+
+
+@app.get("/discover")
+def discover(provider: str = "hianime", limit: int = Query(default=16, ge=1, le=30)):
+    source = provider_for(provider)
+    try:
+        items = source.get_trending_anime(0, limit) or []
+    except Exception:
+        items = []
+    result = [asdict(a) for a in items[:limit]]
+    if provider == "hianime":
+        result = _enrich(provider, result, f"{source.BASE_URL}/home")
+    return result
+
+
+@app.get("/episodes")
 def episodes(provider: str, id: str):
-    """Normalize provider episode models to the iOS API contract."""
+    """Normalize dataclass episodes: HiAnime sends display_num as text."""
     output = []
-    for index, episode in enumerate(provider_for(provider).get_episodes(id), 1):
-        row = asdict(episode)
-        # Some providers (e.g. HiAnime) supply display_num as a string.
-        # The Swift model expects an integer.
+    for index, ep in enumerate(provider_for(provider).get_episodes(id) or [], 1):
+        row = asdict(ep)
         raw = row.get("display_num")
         try:
             row["display_num"] = int(float(raw))
@@ -39,27 +98,47 @@ def episodes(provider: str, id: str):
         output.append(row)
     return output
 
-@app.get('/streams')
-def streams(provider: str, id: str, episode: str, type: str = 'SERIES'):
+
+@app.get("/streams")
+def streams(provider: str, id: str, episode: str, type: str = "SERIES"):
     data = provider_for(provider).get_streaming_servers(id, episode, type) or {}
-    current = data.get('CurrentEpisode') or {}
+    current = data.get("CurrentEpisode") or {}
+    qualities = data.get("Qualities") or []
     output = []
-    for q in data.get('Qualities') or []:
-        url = getattr(q, 'direct_url', '') or current.get(getattr(q, 'server_key', ''), '')
-        if isinstance(url, str) and url.startswith(('https://', 'http://')):
-            output.append({'name': getattr(q, 'name', 'Auto'), 'url': url})
+    seen = set()
+
+    for quality in qualities:
+        url = (getattr(quality, "direct_url", None)
+               or current.get(getattr(quality, "server_key", ""), ""))
+        if not isinstance(url, str) or not url.startswith(("https://", "http://")):
+            continue
+        if url in seen:
+            continue
+        seen.add(url)
+        headers = getattr(quality, "headers", {}) or {}
+        output.append({
+            "name": str(getattr(quality, "name", "Auto")),
+            "url": url,
+            "headers": {str(k): str(v) for k, v in headers.items()},
+        })
+
+    if not output:
+        # Return a useful error rather than a silent empty array in the app.
+        raise HTTPException(
+            status_code=404,
+            detail="المصدر ما رجّع حتى رابط فيديو لهذه الحلقة. جرّب حلقة أو مصدر آخر.",
+        )
     return output
 
-@app.get('/diagnostics')
+
+@app.get("/diagnostics")
 def diagnostics():
-    """Connectivity check only; does not validate the site's HTML parser."""
+    """Connectivity checks. Does not prove that streams are playable."""
     from curl_cffi import requests as curl_requests
-    sources = {"anime3rb": "https://anime3rb.com"}
     results = {}
-    for name, url in sources.items():
-        try:
-            response = curl_requests.get(url, impersonate="chrome120", timeout=10)
-            results[name] = {"http_status": response.status_code, "html_bytes": len(response.content)}
-        except Exception as exc:
-            results[name] = {"error_type": type(exc).__name__, "error": str(exc)[:160]}
+    try:
+        response = curl_requests.get("https://anime3rb.com", impersonate="chrome120", timeout=8)
+        results["anime3rb"] = {"http_status": response.status_code, "html_bytes": len(response.content)}
+    except Exception as exc:
+        results["anime3rb"] = {"error_type": type(exc).__name__, "error": str(exc)[:160]}
     return results
