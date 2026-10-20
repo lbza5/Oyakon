@@ -3,10 +3,15 @@ Only expose to networks you trust; providers may depend on third-party services.
 """
 from dataclasses import asdict
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import JSONResponse
 from src.providers.manager import ProviderManager
 
 app = FastAPI(title="Ani Arabic API")
 ALLOWED = {"anime3rb", "anime_slayer", "hianime", "animeify"}
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "service": "AniArabic API"}
 
 def provider_for(name):
     if name not in ALLOWED:
