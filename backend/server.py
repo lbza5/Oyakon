@@ -36,3 +36,17 @@ def streams(provider: str, id: str, episode: str, type: str = 'SERIES'):
         if isinstance(url, str) and url.startswith(('https://', 'http://')):
             output.append({'name': getattr(q, 'name', 'Auto'), 'url': url})
     return output
+
+@app.get('/diagnostics')
+def diagnostics():
+    """Connectivity check only; does not validate the site's HTML parser."""
+    from curl_cffi import requests as curl_requests
+    sources = {"anime3rb": "https://anime3rb.com"}
+    results = {}
+    for name, url in sources.items():
+        try:
+            response = curl_requests.get(url, impersonate="chrome120", timeout=10)
+            results[name] = {"http_status": response.status_code, "html_bytes": len(response.content)}
+        except Exception as exc:
+            results[name] = {"error_type": type(exc).__name__, "error": str(exc)[:160]}
+    return results
