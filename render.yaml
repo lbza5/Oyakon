@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: ani-arabic-api
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: bash backend/build_render.sh
+    startCommand: PYTHONPATH=upstream_core python -m uvicorn backend.server:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.9
