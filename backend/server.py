@@ -24,7 +24,20 @@ def search(provider: str, q: str):
 
 @app.get('/episodes')
 def episodes(provider: str, id: str):
-    return [asdict(e) for e in provider_for(provider).get_episodes(id)]
+    """Normalize provider episode models to the iOS API contract."""
+    output = []
+    for index, episode in enumerate(provider_for(provider).get_episodes(id), 1):
+        row = asdict(episode)
+        # Some providers (e.g. HiAnime) supply display_num as a string.
+        # The Swift model expects an integer.
+        raw = row.get("display_num")
+        try:
+            row["display_num"] = int(float(raw))
+        except (ValueError, TypeError, OverflowError):
+            row["display_num"] = index
+        row["number"] = str(row.get("number") or index)
+        output.append(row)
+    return output
 
 @app.get('/streams')
 def streams(provider: str, id: str, episode: str, type: str = 'SERIES'):
