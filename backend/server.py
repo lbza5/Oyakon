@@ -4,6 +4,7 @@ from functools import lru_cache
 from html import unescape
 from urllib.parse import quote, urljoin, urlparse
 import re
+import logging
 
 from bs4 import BeautifulSoup
 from fastapi import FastAPI, HTTPException, Query
@@ -101,7 +102,12 @@ def episodes(provider: str, id: str):
 
 @app.get("/streams")
 def streams(provider: str, id: str, episode: str, type: str = "SERIES"):
-    data = provider_for(provider).get_streaming_servers(id, episode, type) or {}
+    try:
+        data = provider_for(provider).get_streaming_servers(id, episode, type) or {}
+    except Exception as exc:
+        logging.exception("Stream extraction failed provider=%s anime=%s episode=%s", provider, id[:80], episode[:20])
+        raise HTTPException(status_code=502,
+                            detail="وقع مشكل في استخراج رابط الفيديو من المصدر (" + type(exc).__name__ + ").") from exc
     current = data.get("CurrentEpisode") or {}
     qualities = data.get("Qualities") or []
     output = []
