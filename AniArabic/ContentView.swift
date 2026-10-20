@@ -175,7 +175,17 @@ private enum ServiceError: LocalizedError {
         }
         player?.pause()
         playingStream = stream
-        player = AVPlayer(url: url)
+        // Some HLS providers require the HTTP Referer on playlist/segment requests.
+        // HTTPHeaderFieldsKey is unsupported by Apple's public API; use only for
+        // this sideloaded build, and fall back to VLC if the provider still rejects it.
+        let item: AVPlayerItem
+        if let headers = stream.headers, !headers.isEmpty {
+            let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+            item = AVPlayerItem(asset: asset)
+        } else {
+            item = AVPlayerItem(url: url)
+        }
+        player = AVPlayer(playerItem: item)
         showPlayer = true
     }
 
