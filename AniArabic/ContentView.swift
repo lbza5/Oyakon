@@ -18,7 +18,7 @@ struct Episode: Codable, Identifiable, Hashable {
 struct Stream: Codable, Identifiable { let name: String; let url: String; var id: String { name + url } }
 
 @MainActor final class AnimeStore: ObservableObject {
-    @AppStorage("apiURL") var apiURL = "http://127.0.0.1:8765"
+    private let apiURL = "https://ani-arabic-api.onrender.com"
     @Published var anime: [Anime] = []
     @Published var episodes: [Episode] = []
     @Published var streams: [Stream] = []
@@ -70,10 +70,7 @@ struct Stream: Codable, Identifiable { let name: String; let url: String; var id
 struct ContentView: View {
     @StateObject private var store = AnimeStore()
     @State private var query = ""
-    @State private var provider = "anime3rb"
-    @State private var settings = false
-    @AppStorage("apiURL") private var apiURL = "http://127.0.0.1:8765"
-    @State private var apiInput = ""
+    @State private var provider = "hianime"
     var body: some View {
         NavigationStack {
             ZStack {
@@ -124,13 +121,7 @@ struct ContentView: View {
                 }
             }
             .foregroundStyle(.white)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { apiInput = apiURL; settings = true } label: { Image(systemName: "gearshape") } } }
             .alert("خطأ", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) { Button("حسناً", role: .cancel) { store.error = nil } } message: { Text(store.error ?? "") }
-            .sheet(isPresented: $settings) {
-                NavigationStack { Form { Section("عنوان API") { TextField("https://your-server.example", text: $apiInput).textInputAutocapitalization(.never).keyboardType(.URL) }
-                    Text("خاص API يكون خدام ويمكن للـ iPhone يوصل ليه. استعمل HTTPS لسيرفر بعيد.")
-                }.navigationTitle("الإعدادات").toolbar { Button("حفظ") { apiURL = apiInput.trimmingCharacters(in: .whitespacesAndNewlines); settings = false } } }
-            }
             .fullScreenCover(isPresented: $store.showPlayer, onDismiss: { store.player?.pause() }) {
                 ZStack(alignment: .topTrailing) { Color.black.ignoresSafeArea(); if let player = store.player { VideoPlayer(player: player).ignoresSafeArea() }; Button("إغلاق") { store.showPlayer = false }.padding(30).buttonStyle(.borderedProminent) }
             }
