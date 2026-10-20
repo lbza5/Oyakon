@@ -46,5 +46,17 @@ jobs:
               print('stream episode:',episode['number'],'HTTP:',status,'count:',len(streams) if isinstance(streams,list) else 0,'error:',str(streams)[:150] if not isinstance(streams,list) else '',flush=True)
               if isinstance(streams,list) and streams:
                   print('stream available format:',urllib.parse.urlparse(streams[0].get('url','')).path.split('.')[-1], 'needs_headers:',bool(streams[0].get('headers')), flush=True)
+                  stream=streams[0]
+                  media_url=stream.get('url','')
+                  for label, headers in [('plain', {}), ('with_provider_headers', stream.get('headers') or {})]:
+                      try:
+                          request=urllib.request.Request(media_url,headers={'User-Agent':'Mozilla/5.0', **headers})
+                          with urllib.request.urlopen(request,timeout=18) as response:
+                              print('HLS probe',label,'status:',response.status,'type:',response.headers.get('Content-Type',''),flush=True)
+                              response.read(16)
+                      except urllib.error.HTTPError as e:
+                          print('HLS probe',label,'HTTP',e.code,flush=True)
+                      except Exception as e:
+                          print('HLS probe',label,type(e).__name__,str(e)[:100],flush=True)
                   break
           PY
