@@ -25,7 +25,10 @@ jobs:
                   with urllib.request.urlopen(req, timeout=100) as resp:
                       return resp.status,json.load(resp)
               except urllib.error.HTTPError as e:
-                  return e.code,json.loads(e.read().decode('utf-8','replace'))
+                  raw = e.read().decode('utf-8','replace')
+                  try: body = json.loads(raw)
+                  except ValueError: body = {'error': raw[:200]}
+                  return e.code, body
               except Exception as e:
                   print(path,'ERROR',type(e).__name__,str(e)[:150],flush=True)
                   return 0,None
