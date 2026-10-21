@@ -1,16 +1,13 @@
-# OYAKON implementation and QA
+# OYAKON 1.1 — Sakura Glass
 
-- Native iOS 26 Liquid Glass controls; floating icon-only navigation, localized VoiceOver labels.
-- Settings and source controls replace the drawer. Native source Pickers share one saved preference.
-- English and formal Arabic, RTL layout, dark appearance; About credits Joseph Fiki.
-- Existing animated OYAKON mark retained, with Reduce Motion support.
-- Bundle ID remains `com.anianime.arabic`; favorites keys v3/v2/v1 retained.
-- Provider-qualified favorites deduplicate legacy records. CI checks migration, persistence and provider isolation.
-- Source changes invalidate pending search/genre work; discovery now rejects stale responses too.
-- Playback implementation and HLS proxy are unchanged.
-- Set `INFOPLIST_KEY_OYAKON_KOFI_URL` in `project.yml` to your verified `https://ko-fi.com/...` creator URL. An empty value disables donation. No creator URL was available in repository/chat context.
+The UI was rebuilt around three icon-only tabs: Home, Search and Favorites. Home features a swipeable editorial hero, poster shelf and collection shortcut. Search debounces queries, and saved titles retain their original source. Favorites can be added or removed directly from cards.
 
-## Validation limits
+The new original app icon uses a pearl glass O, midnight blue and sakura inspired by the user's reference. The launch animation adds drifting petals, orbital glints, a light sweep and staggered lettering; Reduce Motion gets a static scene. Detail and Settings screens were rebuilt with solid reading surfaces and native Liquid Glass controls.
 
-CI builds the actual device app and packages an unsigned IPA. Automated core checks exercise saved-data behavior.
-No physical iPhone or iOS simulator is available in the Windows authoring environment. Visual layout, RTL/Dynamic Type, source availability and live HLS playback still need device QA. Existing category API supports HiAnime only; the app explains this limitation and offers switching source.
+Ko-fi is connected to the user-supplied https://ko-fi.com/oyakon through the Info.plist configuration in project.yml. About credits Joseph Fiki.
+
+Bundle ID remains com.anianime.arabic. Existing favorites v1/v2/v3 and source/language preferences are preserved. All legacy versions deduplicate provider-qualified favorites.
+
+CI builds the unsigned device IPA and runs favorites migration/persistence checks. A separate simulator job captures the real app in Arabic and English plus Search, Favorites and Ko-fi support. Debug routing arguments exist only in Debug builds and never substitute catalog or playback data.
+
+Physical iPhone playback, live provider availability, accessibility with VoiceOver and every Dynamic Type size remain manual QA. The HLS API/proxy and player URL path were retained.

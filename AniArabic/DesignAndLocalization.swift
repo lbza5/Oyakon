@@ -62,6 +62,11 @@ final class AppSettings: ObservableObject {
 
     init() {
         language = AppLanguage(rawValue: UserDefaults.standard.string(forKey: "anilandar.language") ?? "") ?? .arabic
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        if let index = args.firstIndex(of: "-oyakon-preview-language"), index + 1 < args.count,
+           let previewLanguage = AppLanguage(rawValue: args[index + 1]) { language = previewLanguage }
+        #endif
         let stored = UserDefaults.standard.string(forKey: "anilandar.provider")
         provider = ["hianime", "anime3rb", "anime_slayer", "animeify"].contains(stored ?? "") ? stored! : "hianime"
     }

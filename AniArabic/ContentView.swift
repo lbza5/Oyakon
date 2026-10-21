@@ -20,6 +20,7 @@ struct ContentView: View {
     @State private var section: RootSection = .home
     @State private var path: [AnimeRoute] = []
     @State private var showingSettings = false
+    @State private var showingSupportPreview = false
     @State private var heroIndex = 0
     @FocusState private var searchFocused: Bool
     @Namespace private var dockSelection
@@ -67,11 +68,26 @@ struct ContentView: View {
         .preferredColorScheme(.dark)
         .tint(OyakonTheme.cyan)
         .sheet(isPresented: $showingSettings) { SettingsScreen().environmentObject(settings) }
+        .sheet(isPresented: $showingSupportPreview) { SupportScreen().environmentObject(settings) }
+        .onAppear {
+            #if DEBUG
+            let args = ProcessInfo.processInfo.arguments
+            if let index = args.firstIndex(of: "-oyakon-preview-tab"), index + 1 < args.count,
+               let tab = RootSection(rawValue: args[index + 1]) { section = tab }
+            if let index = args.firstIndex(of: "-oyakon-preview-settings"), index + 1 < args.count {
+                showingSupportPreview = args[index + 1] == "support"
+            }
+            #endif
+        }
         .task { await catalog.refresh(provider: settings.provider) }
+        .onChange(of: catalog.featured.map(\.id)) { _, items in
+            if heroIndex >= min(4, items.count) { heroIndex = 0 }
+        }
         .onChange(of: settings.provider) { _, provider in
             heroIndex = 0
+            catalog.invalidateSource()
+            Task { await catalog.refresh(provider: provider) }
             Task {
-                await catalog.sourceChanged(provider: provider)
                 guard settings.provider == provider else { return }
                 if section == .search && !catalog.searchQuery.isEmpty {
                     await catalog.search(provider: provider)
@@ -371,7 +387,8 @@ struct ContentView: View {
             }
             Text(anime.displayTitle(for: settings.language))
                 .font(.subheadline.weight(.semibold)).lineLimit(2)
-                .frame(height: 42, alignment: .topLeading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 42, alignment: .topLeading)
             Text(AppSource(rawValue: provider)?.title ?? provider)
                 .font(.caption2).foregroundStyle(OyakonTheme.muted)
         }
@@ -472,7 +489,8 @@ struct AnimePosterCard: View {
                 .aspectRatio(0.68, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
             Text(anime.displayTitle(for: language)).font(.subheadline.weight(.semibold))
-                .lineLimit(2).frame(height: 42, alignment: .topLeading)
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 42, alignment: .topLeading)
         }
         .foregroundStyle(OyakonTheme.text)
     }

@@ -74,3 +74,27 @@ jobs:
           name: OYAKON-unsigned-IPA
           path: OYAKON-unsigned.ipa
           if-no-files-found: error
+
+  visual-qa:
+    name: Capture iPhone simulator screens
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare build tools and artwork
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then brew install xcodegen; fi
+          python3 -m venv .venv-art
+          .venv-art/bin/pip install --disable-pip-version-check pillow
+          .venv-art/bin/python scripts/prepare_brand.py
+      - name: Build and capture real app
+        run: bash scripts/capture_simulator.sh
+      - name: Upload simulator screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OYAKON-iPhone-Visual-QA
+          path: artifacts/
+          if-no-files-found: error

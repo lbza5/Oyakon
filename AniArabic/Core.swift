@@ -197,7 +197,7 @@ final class AnimeCatalog: ObservableObject {
         }
     }
 
-    func sourceChanged(provider: String) async {
+    func invalidateSource() {
         featured = []
         results = []
         categoryResults = []
@@ -206,6 +206,12 @@ final class AnimeCatalog: ObservableObject {
         searching = false
         loadingCategory = false
         error = nil
+        discoveryGeneration += 1
+        discovering = false
+    }
+
+    func sourceChanged(provider: String) async {
+        invalidateSource()
         await refresh(provider: provider)
     }
 }
@@ -233,7 +239,7 @@ final class FavoritesStore: ObservableObject {
         }
         if let bytes = defaults.data(forKey: "aniFavoritesV1"),
            let saved = try? JSONDecoder().decode([Anime].self, from: bytes) {
-            records = saved.map { FavoriteRecord(anime: $0, provider: "hianime") }
+            records = Self.unique(saved.map { FavoriteRecord(anime: $0, provider: "hianime") })
             persist()
         }
     }

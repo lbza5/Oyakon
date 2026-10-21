@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# Capture the real iOS app. Run after preparing its bundled image assets.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+cd "$REPO_DIR"
+mkdir -p artifacts
+
+run_with_timeout() {
+  local limit="$1"
+  shift
+  python3 - "$limit" "$@" <<'PY'
+import subprocess
+import sys
+
+try:
+    result = subprocess.run(sys.argv[2:], timeout=int(sys.argv[1]))
+    sys.exit(result.returncode)
+except subprocess.TimeoutExpired:
+    print("Timed out after " + sys.argv[1] + " seconds: " + sys.argv[2], file=sys.stderr)
+    sys.exit(124)
+PY
+}
+
+if [[ ! -d Oyakon.xcodeproj ]]; then
+  xcodegen generate --spec project.yml
+fi
+
+run_with_timeout 900 xcodebuild \
+  -project Oyakon.xcodeproj \
+  -scheme Oyakon \
+  -configuration Debug \
+  -sdk iphonesimulator \
+  -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath build/simulator \
+  CODE_SIGNING_ALLOWED=NO \
+  CODE_SIGNING_REQUIRED=NO \
+  build 2>&1 | tee artifacts/simulator-build.log
+
+xcrun simctl list devices available -j > artifacts/simulator-devices.json
+SIMULATOR_ID="$(python3 - artifacts/simulator-devices.json <<'PY'
+import json
+import re
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as file:
+    inventory = json.load(file)
+candidates = []
+for runtime, devices in inventory.get("devices", {}).items():
+    match = re.search(r"SimRuntime\.iOS-(26(?:-\d+)*)$", runtime)
+    if not match:
+        continue
+    version = tuple(int(value) for value in match.group(1).split("-"))
+    for device in devices:
+        name = device.get("name", "")
+        if not name.startswith("iPhone") or not device.get("isAvailable", False):
+            continue
+        preference = (name == "iPhone 17 Pro", name == "iPhone 16 Pro", "Pro" in name)
+        candidates.append((version, preference, name, device["udid"]))
+if not candidates:
+    sys.exit("No available iOS 26 iPhone simulator is installed.")
+print(max(candidates)[-1])
+PY
+)"
+echo "Using iOS 26 iPhone simulator $SIMULATOR_ID"
+
+BOOTED_BY_SCRIPT=false
+cleanup() {
+  xcrun simctl status_bar "$SIMULATOR_ID" clear >/dev/null 2>&1 || true
+  if [[ "$BOOTED_BY_SCRIPT" == true ]]; then
+    xcrun simctl shutdown "$SIMULATOR_ID" >/dev/null 2>&1 || true
+  fi
+}
+trap cleanup EXIT
+
+if xcrun simctl boot "$SIMULATOR_ID" > artifacts/simulator-boot.log 2>&1; then
+  BOOTED_BY_SCRIPT=true
+fi
+run_with_timeout 180 xcrun simctl bootstatus "$SIMULATOR_ID" -b \
+  2>&1 | tee -a artifacts/simulator-boot.log
+xcrun simctl ui "$SIMULATOR_ID" appearance dark
+xcrun simctl status_bar "$SIMULATOR_ID" override \
+  --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 \
+  --batteryState charged --batteryLevel 100
+
+APP_PATH="build/simulator/Build/Products/Debug-iphonesimulator/Oyakon.app"
+test -d "$APP_PATH"
+run_with_timeout 120 xcrun simctl install "$SIMULATOR_ID" "$APP_PATH"
+# Stop any prior debug instance so that the splash is always captured on cold launch.
+xcrun simctl terminate "$SIMULATOR_ID" com.anianime.arabic >/dev/null 2>&1 || true
+run_with_timeout 60 xcrun simctl launch "$SIMULATOR_ID" com.anianime.arabic \
+  2>&1 | tee artifacts/simulator-launch.log
+sleep 1
+run_with_timeout 60 xcrun simctl io "$SIMULATOR_ID" screenshot artifacts/splash.png
+sleep 3
+run_with_timeout 60 xcrun simctl io "$SIMULATOR_ID" screenshot artifacts/home.png
+cp artifacts/home.png artifacts/home-ar.png
+
+capture_screen() {
+  local tab="$1"
+  local language="$2"
+  local filename="$3"
+  shift 3
+  xcrun simctl terminate "$SIMULATOR_ID" com.anianime.arabic >/dev/null 2>&1 || true
+  run_with_timeout 60 xcrun simctl launch "$SIMULATOR_ID" com.anianime.arabic \
+    -oyakon-preview-tab "$tab" -oyakon-preview-language "$language" "$@" \
+    2>&1 | tee -a artifacts/simulator-launch.log
+  sleep 3.5
+  run_with_timeout 60 xcrun simctl io "$SIMULATOR_ID" screenshot "artifacts/$filename"
+}
+
+# Debug-only routing changes navigation/language, without substituting catalog data.
+capture_screen home ar home-ar.png
+capture_screen home en home-en.png
+capture_screen search en search-en.png
+capture_screen favorites en favorites-en.png
+capture_screen home en support-en.png -oyakon-preview-settings support
+echo 'Saved real app splash, Home (Arabic/English), Search, Favorites and Support screenshots.'
