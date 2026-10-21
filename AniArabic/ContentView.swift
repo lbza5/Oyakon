@@ -189,7 +189,8 @@ struct ContentView: View {
         .padding(.horizontal, 22)
         .padding(.top, 24)
         .padding(.bottom, 28)
-        .frame(width: 305, maxHeight: .infinity)
+        .frame(width: 305)
+        .frame(maxHeight: .infinity)
         .background(.regularMaterial, in: UnevenRoundedRectangle(
             topLeadingRadius: 0, bottomLeadingRadius: 0,
             bottomTrailingRadius: 27, topTrailingRadius: 27
