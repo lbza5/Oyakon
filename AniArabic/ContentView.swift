@@ -199,7 +199,7 @@ private enum ServiceError: LocalizedError {
 }
 
 private enum AnimeTab: String {
-    case discover, search, favorites
+    case discover, search, categories, favorites
 }
 
 struct FavoriteEntry: Codable, Hashable, Identifiable {
@@ -254,6 +254,9 @@ struct ContentView: View {
     @State private var currentTab: AnimeTab = .discover
     @State private var searchText = ""
     @State private var provider = "hianime"
+    @State private var showAbout = false
+    @State private var showDonate = false
+    @State private var selectedGenre = "action"
     @State private var navigationPath: [AnimeRoute] = []
     @State private var activeSource = "hianime"
     @StateObject private var favorites = FavoriteLibrary()
@@ -271,7 +274,7 @@ struct ContentView: View {
         let chosen = source ?? provider
         activeSource = chosen
         navigationPath.append(AnimeRoute(anime: anime, provider: chosen))
-        Task { await store.open(anime, provider: chosen) }
+        // The destination owns an isolated DetailSession: no stale episodes across pages.
     }
 
     private func startSearch() {
@@ -304,6 +307,7 @@ struct ContentView: View {
                         switch currentTab {
                         case .discover: discoveryPage
                         case .search: searchPage
+                        case .categories: categoriesPage
                         case .favorites: favoritesPage
                         }
                     }
@@ -316,12 +320,8 @@ struct ContentView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: AnimeRoute.self) { route in
-                ZStack {
-                    ambientBackground
-                    ScrollView { animeDetails(route.anime) }
-                        .scrollIndicators(.hidden)
-                }
-                .toolbar(.hidden, for: .navigationBar)
+                AnimeDetailPage(route: route, favorites: favorites)
+                    .id(route.provider + "|" + route.anime.id)
             }
         }
         .preferredColorScheme(.dark)
@@ -335,6 +335,8 @@ struct ContentView: View {
         .fullScreenCover(isPresented: $store.showPlayer, onDismiss: { store.dismissPlayer() }) {
             playbackScreen
         }
+        .sheet(isPresented: $showAbout) { aboutSheet }
+        .sheet(isPresented: $showDonate) { donationSheet }
         .task { await store.discover(provider: provider) }
         .onChange(of: provider) { _, updated in
             if navigationPath.isEmpty {
@@ -363,6 +365,22 @@ struct ContentView: View {
 
     private var topBar: some View {
         HStack(spacing: 12) {
+            Menu {
+                Button { currentTab = .discover } label: { Label("الرئيسية", systemImage: "house") }
+                Button { currentTab = .search } label: { Label("بحث", systemImage: "magnifyingglass") }
+                Button { showCategories() } label: { Label("الأقسام", systemImage: "square.grid.2x2") }
+                Button { currentTab = .favorites } label: { Label("المفضلة", systemImage: "heart") }
+                Divider()
+                Button { showAbout = true } label: { Label("حول Anilandar", systemImage: "info.circle") }
+                Button { showDonate = true } label: { Label("Donate / دعم", systemImage: "gift") }
+            } label: {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .glassEffect(.regular, in: .rect(cornerRadius: 13))
+            }
+            .accessibilityIdentifier("hamburgerMenu")
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Image(systemName: "play.rectangle.fill")
@@ -585,6 +603,136 @@ struct ContentView: View {
                 }
             }
         }
+    }
+
+    private let allGenres: [(slug: String, label: String, symbol: String)] = [
+        ("action", "أكشن", "bolt.fill"),
+        ("adventure", "مغامرات", "safari.fill"),
+        ("fantasy", "فانتازيا", "sparkles"),
+        ("comedy", "كوميديا", "face.smiling.fill"),
+        ("romance", "رومانسي", "heart.fill"),
+        ("drama", "دراما", "theatermasks.fill"),
+        ("sci-fi", "خيال علمي", "moon.stars.fill"),
+        ("mystery", "غموض", "eye.fill"),
+        ("sports", "رياضة", "figure.run"),
+        ("horror", "رعب", "flame.fill")
+    ]
+
+    private func showCategories() {
+        currentTab = .categories
+        Task { await store.browse(provider: provider, genre: selectedGenre) }
+    }
+
+    private var categoriesPage: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            sectionTitle("الأقسام", subtitle: "اختار النوع اللي كيعجبك")
+            if provider != "hianime" {
+                emptyMessage("الأقسام متوفرة حالياً مع HiAnime",
+                             symbol: "square.stack.3d.up.slash",
+                             details: "بدّل المصدر إلى HiAnime باش تشوف تصنيفات حقيقية.")
+                Button("استعمل HiAnime") {
+                    provider = "hianime"
+                    Task { await store.browse(provider: "hianime", genre: selectedGenre) }
+                }.buttonStyle(.borderedProminent)
+            } else {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                    ForEach(allGenres, id: \.slug) { genre in
+                        Button {
+                            selectedGenre = genre.slug
+                            Task { await store.browse(provider: provider, genre: genre.slug) }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: genre.symbol).foregroundStyle(Style.accent)
+                                Text(genre.label).font(.subheadline.bold())
+                                Spacer()
+                            }
+                            .padding(13)
+                            .frame(maxWidth: .infinity, minHeight: 55)
+                            .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 16)
+                                    .stroke(selectedGenre == genre.slug ? Style.accent : .white.opacity(0.07))
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                if store.genreLoading {
+                    ProgressView("جاري تحميل التصنيف...")
+                        .frame(maxWidth: .infinity, minHeight: 150)
+                } else if store.genreResults.isEmpty {
+                    emptyMessage("ما كايناش نتائج دابا", symbol: "film.stack",
+                                 details: "جرّب قسم آخر.")
+                } else {
+                    sectionTitle("أنميات " + (allGenres.first { $0.slug == selectedGenre }?.label ?? ""),
+                                 subtitle: "\(store.genreResults.count) نتيجة")
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
+                        ForEach(store.genreResults) { anime in
+                            Button { openAnime(anime) } label: { AnimePosterCard(anime: anime) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var aboutSheet: some View {
+        NavigationStack {
+            ZStack {
+                Style.background.ignoresSafeArea()
+                ScrollView {
+                    VStack(spacing: 17) {
+                        Image(systemName: "sparkles.tv.fill")
+                            .font(.system(size: 55))
+                            .foregroundStyle(Style.accent)
+                        Text("Anilandar").font(.system(size: 30, weight: .black))
+                        Text("تطبيق لاكتشاف الأنمي ومشاهدة الحلقات بواجهة عربية.")
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(Style.muted)
+                        LabeledContent("Version", value:
+                            Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.5.0")
+                        LabeledContent("Build", value:
+                            Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1")
+                        LabeledContent("Platform", value: "iOS 26+")
+                        Text("بعض مصادر الفيديو خارجية وقد تتوقف أو تحتاج تحديثاً. التطبيق غير تابع لخدمات الأنمي المذكورة.")
+                            .font(.caption).foregroundStyle(Style.muted)
+                    }
+                    .padding(24)
+                    .glassEffect(.regular, in: .rect(cornerRadius: 25))
+                    .padding(18)
+                }
+            }
+            .navigationTitle("حول التطبيق")
+            .toolbar { ToolbarItem(placement: .topBarTrailing) {
+                Button("إغلاق") { showAbout = false }
+            }}
+        }
+        .presentationDragIndicator(.visible)
+    }
+
+    private var donationSheet: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                Image(systemName: "heart.circle.fill")
+                    .font(.system(size: 75))
+                    .foregroundStyle(Style.accent)
+                Text("دعم Anilandar").font(.title.bold())
+                Text("شكراً على رغبتك فدعم التطبيق ❤️")
+                    .multilineTextAlignment(.center)
+                Text("وسيلة Donate مازال ما تربطاتش، وما كنقبلوش تحويلات أو دفعات من داخل التطبيق حالياً. من بعد نضيفو رابط آمن تختارو نتا.")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(Style.muted)
+            }
+            .padding(28)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Style.background.ignoresSafeArea())
+            .navigationTitle("Donate")
+            .toolbar { ToolbarItem(placement: .topBarTrailing) {
+                Button("إغلاق") { showDonate = false }
+            }}
+        }
+        .presentationDragIndicator(.visible)
     }
 
     private var favoritesPage: some View {
@@ -844,6 +992,7 @@ struct ContentView: View {
         HStack(spacing: 6) {
             tabButton(.discover, title: "اكتشف", icon: "house.fill")
             tabButton(.search, title: "بحث", icon: "magnifyingglass")
+            tabButton(.categories, title: "أقسام", icon: "square.grid.2x2.fill")
             tabButton(.favorites, title: "المفضلة", icon: "heart.fill")
         }
         .padding(7)
@@ -857,6 +1006,9 @@ struct ContentView: View {
         let active = currentTab == tab
         return Button {
             withAnimation(.easeInOut(duration: 0.20)) { currentTab = tab }
+            if tab == .categories {
+                Task { await store.browse(provider: provider, genre: selectedGenre) }
+            }
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: icon)
