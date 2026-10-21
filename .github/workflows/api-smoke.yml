@@ -75,7 +75,20 @@ jobs:
                                       if line.strip() and not line.startswith('#')),None)
                           for depth in range(3):
                               if not child: break
-                              with urllib.request.urlopen(urllib.request.Request(child,headers={'User-Agent':'Anilandar-iOS-Check'}),timeout=30) as part:
+                              try:
+                                  part=urllib.request.urlopen(urllib.request.Request(child,headers={'User-Agent':'Anilandar-iOS-Check'}),timeout=30)
+                              except urllib.error.HTTPError as error:
+                                  import base64
+                                  token=urllib.parse.parse_qs(urllib.parse.urlsplit(child).query).get('token',[''])[0].split('.')[0]
+                                  try:
+                                      payload=json.loads(base64.urlsafe_b64decode(token+'='*(-len(token)%4)))
+                                      print('failed upstream host:',urllib.parse.urlsplit(payload.get('u','')).hostname,
+                                            'path suffix:',urllib.parse.urlsplit(payload.get('u','')).path[-30:],
+                                            'header keys:',list(payload.get('h',{})),flush=True)
+                                  except Exception: pass
+                                  print('child proxy error:',error.code,error.read(400).decode('utf8','replace'),flush=True)
+                                  raise
+                              with part:
                                   data=part.read(20000)
                                   print('relay child depth:',depth,'HTTP:',part.status,
                                         'type:',part.headers.get('Content-Type'),
