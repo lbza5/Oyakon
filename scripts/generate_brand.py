@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Generate crisp, opaque iOS AppIcon + splash mark from a repeatable vector-like source.
+"""OYAKON identity: an original high-resolution, glass-inspired O + Play emblem.
 
-Colors: midnight #071020, arctic aqua #54e8dc and subtle iris.
-No anime characters, copyrighted logos, remote downloads or external images.
+Designed for iPhone's small icon scale: single dominant circular silhouette,
+high contrast play symbol and restrained iridescent light. No third-party IP.
+Generates opaque 1024x1024 app icon and 512x512 in-app/splash mark.
 """
 from pathlib import Path
 import json
@@ -11,74 +12,102 @@ from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 N = 1024
-Y, X = np.mgrid[0:N, 0:N].astype(np.float32)
-background = np.zeros((N, N, 3), dtype=np.float32)
-background[:, :, :] = (7, 14, 30)
+Y, X = np.mgrid[:N, :N].astype(np.float32)
 
+# Nearly-black graphite, warm amethyst aurora only near the top corners.
+rgb = np.zeros((N, N, 3), dtype=np.float32)
+rgb[:, :, :] = [10, 10, 20]
 for cx, cy, radius, color, strength in [
-    (830, 180, 660, (46, 68, 127), .63),
-    (220, 840, 570, (5, 80, 96), .37),
-    (525, 490, 530, (30, 33, 71), .25)
+    (800, 95, 815, (95, 63, 151), .67),
+    (130, 840, 760, (44, 47, 105), .52),
+    (590, 520, 610, (34, 28, 63), .42),
 ]:
-    dist = ((X - cx) ** 2 + (Y - cy) ** 2) / (radius * radius)
-    weight = np.maximum(0, 1 - dist) ** 1.7 * strength
-    background = background * (1 - weight[:, :, None]) + np.array(color)[None, None, :] * weight[:, :, None]
+    distance = ((X-cx)**2 + (Y-cy)**2)/(radius**2)
+    alpha = np.maximum(0, 1-distance)**1.8 * strength
+    rgb = rgb * (1-alpha[:, :, None]) + np.array(color)[None, None, :] * alpha[:, :, None]
 
-image = Image.fromarray(np.uint8(np.clip(background, 0, 255)), "RGB").convert("RGBA")
+icon = Image.fromarray(np.uint8(np.clip(rgb, 0, 255)), "RGB").convert("RGBA")
 
-orbit = Image.new("RGBA", (N, N))
-od = ImageDraw.Draw(orbit)
-od.arc((143, 215, 890, 835), start=206, end=470, fill=(79, 211, 218, 102), width=17)
-image = Image.alpha_composite(image, orbit.filter(ImageFilter.GaussianBlur(21)))
-image = Image.alpha_composite(image, orbit)
+# Ambient glow underneath the emblem.
+glow = Image.new("RGBA", (N, N))
+gd = ImageDraw.Draw(glow)
+gd.ellipse((165, 164, 855, 856), fill=(156, 111, 250, 100))
+icon = Image.alpha_composite(icon, glow.filter(ImageFilter.GaussianBlur(92)))
 
-letter = Image.new("L", (N, N), 0)
-ld = ImageDraw.Draw(letter)
-ld.polygon([(455, 191), (555, 191), (862, 811), (718, 811), (507, 378), (305, 811), (160, 811)], fill=255)
-ld.polygon([(334, 620), (687, 620), (736, 722), (289, 722)], fill=255)
-ld.polygon([(505, 473), (579, 606), (438, 606)], fill=0)
-letter = letter.filter(ImageFilter.GaussianBlur(.8))
+# Sweeping satellite orbit, partially behind the O.
+orbit_mask = Image.new("L", (N, N))
+od = ImageDraw.Draw(orbit_mask)
+od.ellipse((110, 331, 913, 714), outline=226, width=26)
+orbit_mask = orbit_mask.rotate(-25, resample=Image.Resampling.BICUBIC, center=(512,512))
+orbit_color = Image.new("RGBA", (N, N), (153, 144, 244, 0))
+orbit_color.putalpha(orbit_mask.point(lambda a: int(a*.38)))
+icon = Image.alpha_composite(icon, orbit_color)
+arc_glow = Image.new("RGBA", (N,N), (159, 125, 255, 0))
+arc_glow.putalpha(orbit_mask.filter(ImageFilter.GaussianBlur(22)).point(lambda a: int(a*.48)))
+icon = Image.alpha_composite(icon, arc_glow)
 
-glow = Image.new("RGBA", (N, N), (66, 240, 221, 0))
-glow.putalpha(letter.filter(ImageFilter.GaussianBlur(31)).point(lambda a: int(a * .52)))
-image = Image.alpha_composite(image, glow)
+# Thick frosted translucent O, rendered from a mask, color gradient and rim.
+ring = Image.new("L", (N, N), 0)
+rd = ImageDraw.Draw(ring)
+rd.ellipse((239, 203, 784, 823), fill=255)
+rd.ellipse((360, 326, 663, 700), fill=0)
+ring = ring.rotate(-13, resample=Image.Resampling.BICUBIC, center=(512,512))
+ring_glow = Image.new("RGBA", (N, N), (176, 125, 255, 0))
+ring_glow.putalpha(ring.filter(ImageFilter.GaussianBlur(39)).point(lambda a:int(a*.58)))
+icon = Image.alpha_composite(icon, ring_glow)
 
-w = ((X - 240) / 620).clip(0, 1)
-v = ((Y - 150) / 720).clip(0, 1)
-alabaster = np.array([241, 252, 255])[None, None, :]
-teal = np.array([123, 228, 239])[None, None, :]
-iris = np.array([155, 166, 253])[None, None, :]
-colors = alabaster * (1 - v[:, :, None] * .52) + teal * (v[:, :, None] * .52)
-colors = colors * (1 - w[:, :, None] * .38) + iris * (w[:, :, None] * .38)
-gradient = Image.fromarray(np.uint8(np.clip(colors, 0, 255)), "RGB").convert("RGBA")
-gradient.putalpha(letter)
-image = Image.alpha_composite(image, gradient)
+# Pearl gradient: light silver upper-left, iris/lilac at the lower right.
+xnorm = (X/N)
+ynorm = (Y/N)
+blend = np.clip(.26*xnorm + .76*ynorm, 0, 1)
+pearl = np.array([249., 249., 255.])
+iris = np.array([155., 130., 249.])
+colors = pearl[None,None,:]*(1-blend[:,:,None]) + iris[None,None,:]*blend[:,:,None]
+ring_layer = Image.fromarray(np.uint8(colors), "RGB").convert("RGBA")
+ring_layer.putalpha(ring)
+icon = Image.alpha_composite(icon, ring_layer)
 
-play = Image.new("RGBA", (N, N), (0, 0, 0, 0))
-pd = ImageDraw.Draw(play)
-pd.rounded_rectangle((438, 513, 563, 632), radius=34, fill=(9, 29, 45, 230))
-pd.polygon([(477, 534), (477, 608), (538, 572)], fill=(66, 234, 214, 255))
-image = Image.alpha_composite(image, play)
+# Metallic rim catches.
+rim = Image.new("RGBA",(N,N))
+r = ImageDraw.Draw(rim)
+r.arc((236,199,786,828),start=196,end=325,fill=(253,246,255,190),width=10)
+r.arc((239,202,784,823),start=10,end=103,fill=(224,160,255,115),width=11)
+icon = Image.alpha_composite(icon,rim)
 
-aura = Image.new("RGBA", (N, N), (0, 0, 0, 0))
-ad = ImageDraw.Draw(aura)
-ad.arc((175, 195, 844, 858), start=210, end=300, fill=(163, 159, 255, 160), width=10)
-image = Image.alpha_composite(image, aura)
-image = image.convert("RGB")
+# Optical center has one bright play glyph—no tiny intricate details.
+play_mask = Image.new("L",(N,N))
+d = ImageDraw.Draw(play_mask)
+d.rounded_rectangle((414,418,617,631), radius=66, fill=30)
+d.polygon([(469,455),(469,598),(580,527)], fill=255)
+play_glow = Image.new("RGBA", (N,N), (242, 147, 240, 0))
+play_glow.putalpha(play_mask.filter(ImageFilter.GaussianBlur(26)).point(lambda a:int(a*.42)))
+icon = Image.alpha_composite(icon,play_glow)
+play = Image.new("RGBA",(N,N),(250,239,255,0))
+play.putalpha(play_mask)
+icon = Image.alpha_composite(icon,play)
 
-icons = ROOT / "AniArabic/Assets.xcassets/AppIcon.appiconset"
-icons.mkdir(parents=True, exist_ok=True)
-image.save(icons / "AppIcon.png", optimize=True)
-(icons / "Contents.json").write_text(json.dumps({
-    "images": [{"filename": "AppIcon.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}],
-    "info": {"author": "xcode", "version": 1}
-}, indent=2))
+# A restrained highlight, legible at 60×60.
+spark = Image.new("RGBA",(N,N))
+sd = ImageDraw.Draw(spark)
+sd.ellipse((793,194,806,207),fill=(242,220,255,230))
+sd.ellipse((822,233,829,240),fill=(228,204,255,160))
+icon = Image.alpha_composite(icon,spark)
 
-splash = ROOT / "AniArabic/Assets.xcassets/BrandMark.imageset"
-splash.mkdir(parents=True, exist_ok=True)
-image.resize((512, 512), Image.Resampling.LANCZOS).save(splash / "BrandMark.png", optimize=True)
-(splash / "Contents.json").write_text(json.dumps({
-    "images": [{"filename": "BrandMark.png", "idiom": "universal"}],
-    "info": {"author": "xcode", "version": 1}
-}, indent=2))
-print("Generated Anilandar AppIcon (1024px) and BrandMark (512px)")
+icon = icon.convert("RGB")
+folder = ROOT / "AniArabic" / "Assets.xcassets"
+app = folder / "AppIcon.appiconset"
+app.mkdir(parents=True, exist_ok=True)
+icon.save(app / "AppIcon.png", optimize=True)
+(app / "Contents.json").write_text(json.dumps({
+    "images":[{"filename":"AppIcon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],
+    "info":{"author":"xcode","version":1}
+},indent=2), encoding="utf-8")
+
+mark = folder / "BrandMark.imageset"
+mark.mkdir(parents=True,exist_ok=True)
+icon.resize((512,512),Image.Resampling.LANCZOS).save(mark/"BrandMark.png",optimize=True)
+(mark/"Contents.json").write_text(json.dumps({
+    "images":[{"filename":"BrandMark.png","idiom":"universal"}],
+    "info":{"author":"xcode","version":1}
+},indent=2),encoding="utf-8")
+print("OYAKON: generated 1024px AppIcon and 512px BrandMark.")
