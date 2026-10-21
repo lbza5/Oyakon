@@ -6,7 +6,7 @@ settings:
     SWIFT_VERSION: 5.0
     IPHONEOS_DEPLOYMENT_TARGET: 26.0
     TARGETED_DEVICE_FAMILY: 1
-    GENERATE_INFOPLIST_FILE: YES
+    GENERATE_INFOPLIST_FILE: NO
     INFOPLIST_KEY_UILaunchScreen_Generation: YES
     INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking: YES
     INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsArbitraryLoads: YES
@@ -26,6 +26,22 @@ targets:
     type: application
     platform: iOS
     sources: [AniArabic]
+    info:
+      path: AniArabic/Info.plist
+      properties:
+        CFBundleDisplayName: OYAKON
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        OYAKON_KOFI_URL: "https://ko-fi.com/oyakon"
+        UIUserInterfaceStyle: Dark
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
     settings:
       base:
         INFOPLIST_KEY_CFBundleDisplayName: OYAKON
