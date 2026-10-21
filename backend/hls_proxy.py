@@ -5,6 +5,7 @@ relay does not support DRM, protected accounts or arbitrary user-supplied URLs.
 It is designed for HLS playlists and their small segments, not large downloads.
 """
 import base64
+import asyncio
 import hashlib
 import hmac
 import ipaddress
@@ -143,7 +144,19 @@ async def hls_proxy(token: str, request: Request, filename: str = ""):
         async with httpx.AsyncClient(timeout=httpx.Timeout(22.0), follow_redirects=False) as client:
             current = url
             for _ in range(4):
-                response = await client.get(current, headers=headers)
+                # CDN nodes can occasionally answer with a transient 5xx.
+                for attempt in range(3):
+                    try:
+                        response = await client.get(current, headers=headers)
+                    except (httpx.TimeoutException, httpx.ConnectError):
+                        if attempt == 2:
+                            raise
+                        await asyncio.sleep(0.25 * (attempt + 1))
+                        continue
+                    if response.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+                        await asyncio.sleep(0.25 * (attempt + 1))
+                        continue
+                    break
                 if response.status_code in (301, 302, 303, 307, 308):
                     target = urljoin(current, response.headers.get("location", ""))
                     if not _valid_public_url(target):
