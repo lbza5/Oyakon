@@ -2,15 +2,17 @@
 from dataclasses import asdict
 from functools import lru_cache
 from html import unescape
-from urllib.parse import quote, urljoin, urlparse
+from urllib.parse import quote, urljoin, urlparse, urlsplit
 import re
 import logging
 
 from bs4 import BeautifulSoup
 from fastapi import FastAPI, HTTPException, Query
 from src.providers.manager import ProviderManager
+from backend.hls_proxy import router as hls_router, playback_url
 
-app = FastAPI(title="AniArabic API", version="0.3.0")
+app = FastAPI(title="Anilandar API", version="0.4.0")
+app.include_router(hls_router)
 ALLOWED = {"anime3rb", "anime_slayer", "hianime", "animeify"}
 
 
@@ -122,10 +124,15 @@ def streams(provider: str, id: str, episode: str, type: str = "SERIES"):
             continue
         seen.add(url)
         headers = getattr(quality, "headers", {}) or {}
+        safe_headers = {str(k): str(v) for k, v in headers.items()}
+        proxied = None
+        if safe_headers and urlsplit(url).path.lower().endswith(".m3u8"):
+            proxied = playback_url(url, safe_headers)
         output.append({
             "name": str(getattr(quality, "name", "Auto")),
             "url": url,
-            "headers": {str(k): str(v) for k, v in headers.items()},
+            "headers": safe_headers,
+            "playback_url": proxied,
         })
 
     if not output:
