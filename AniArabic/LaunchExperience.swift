@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LaunchExperience: View {
     @EnvironmentObject private var settings: AppSettings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var animated = false
     @State private var rotating = false
 
@@ -64,6 +65,7 @@ struct LaunchExperience: View {
             }
         }
         .onAppear {
+            guard !reduceMotion else { animated = true; return }
             withAnimation(.easeOut(duration: 0.85)) { animated = true }
             withAnimation(.linear(duration: 2.8).repeatForever(autoreverses: false)) {
                 rotating = true

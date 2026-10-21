@@ -36,6 +36,12 @@ jobs:
           python -m pip install --disable-pip-version-check pillow numpy
           python scripts/generate_brand.py
 
+      - name: Check favorites migration and persistence
+        run: |
+          mkdir -p build
+          swiftc -swift-version 5 -parse-as-library AniArabic/Core.swift AniArabic/DesignAndLocalization.swift scripts/CoreChecks.swift -o build/core-checks
+          build/core-checks
+
       - name: Generate Xcode project
         run: xcodegen generate --spec project.yml
 

@@ -62,7 +62,9 @@ struct ContentView: View {
         .onChange(of: settings.provider) { _, value in
             Task {
                 await catalog.sourceChanged(provider: value)
-                if section == .categories { await catalog.chooseGenre(catalog.selectedGenre, provider: value) }
+                if settings.provider == value && section == .categories {
+                    await catalog.chooseGenre(catalog.selectedGenre, provider: value)
+                }
             }
         }
         .alert(settings.t("errorTitle"), isPresented: Binding(

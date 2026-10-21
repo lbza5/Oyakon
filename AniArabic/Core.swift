@@ -131,7 +131,10 @@ final class AnimeCatalog: ObservableObject {
     @Published var error: String?
     @Published var selectedGenre = "action"
     @Published var searchQuery = ""
-    private let api = AnimeAPI()
+    private let api: AnimeAPI
+
+    init(api: AnimeAPI = AnimeAPI()) { self.api = api }
+
     private var discoveryGeneration = 0
     private var searchGeneration = 0
     private var genreGeneration = 0
@@ -206,25 +209,32 @@ final class AnimeCatalog: ObservableObject {
 final class FavoritesStore: ObservableObject {
     @Published private(set) var records: [FavoriteRecord] = []
     private let key = "anilandar.favorites.v3"
+    private let defaults: UserDefaults
 
-    init() {
-        if let bytes = UserDefaults.standard.data(forKey: key),
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        if let bytes = defaults.data(forKey: key),
            let saved = try? JSONDecoder().decode([FavoriteRecord].self, from: bytes) {
-            records = saved
+            records = Self.unique(saved)
             return
         }
         // Migrate existing app data without erasing a user's favorites.
-        if let bytes = UserDefaults.standard.data(forKey: "anilandar.favorites.v2"),
+        if let bytes = defaults.data(forKey: "anilandar.favorites.v2"),
            let saved = try? JSONDecoder().decode([FavoriteRecord].self, from: bytes) {
-            records = saved
+            records = Self.unique(saved)
             persist()
             return
         }
-        if let bytes = UserDefaults.standard.data(forKey: "aniFavoritesV1"),
+        if let bytes = defaults.data(forKey: "aniFavoritesV1"),
            let saved = try? JSONDecoder().decode([Anime].self, from: bytes) {
             records = saved.map { FavoriteRecord(anime: $0, provider: "hianime") }
             persist()
         }
+    }
+
+    private static func unique(_ items: [FavoriteRecord]) -> [FavoriteRecord] {
+        var seen = Set<String>()
+        return items.filter { seen.insert($0.id).inserted }
     }
 
     func isFavorite(_ anime: Anime, provider: String) -> Bool {
@@ -245,6 +255,6 @@ final class FavoritesStore: ObservableObject {
 
     private func persist() {
         guard let bytes = try? JSONEncoder().encode(records) else { return }
-        UserDefaults.standard.set(bytes, forKey: key)
+        defaults.set(bytes, forKey: key)
     }
 }
