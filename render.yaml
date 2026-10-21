@@ -11,3 +11,7 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.9
+      - key: ANILANDAR_HLS_SECRET
+        generateValue: true
+      - key: PUBLIC_API_ORIGIN
+        value: https://ani-arabic-api.onrender.com
