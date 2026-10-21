@@ -200,6 +200,48 @@ private enum AnimeTab: String {
     case discover, search, favorites
 }
 
+struct FavoriteEntry: Codable, Hashable, Identifiable {
+    let anime: Anime
+    let provider: String
+    var id: String { provider + "|" + anime.id }
+}
+
+@MainActor final class FavoriteLibrary: ObservableObject {
+    @Published private(set) var entries: [FavoriteEntry] = []
+    private let key = "anilandar.favorites.v2"
+
+    init() {
+        if let data = UserDefaults.standard.data(forKey: key),
+           let list = try? JSONDecoder().decode([FavoriteEntry].self, from: data) {
+            entries = list
+        } else if let data = UserDefaults.standard.data(forKey: "aniFavoritesV1"),
+                  let old = try? JSONDecoder().decode([Anime].self, from: data) {
+            entries = old.map { FavoriteEntry(anime: $0, provider: "hianime") }
+            save()
+        }
+    }
+
+    func contains(_ anime: Anime, provider: String) -> Bool {
+        entries.contains { $0.anime.id == anime.id && $0.provider == provider }
+    }
+
+    func toggle(_ anime: Anime, provider: String) {
+        let item = FavoriteEntry(anime: anime, provider: provider)
+        if let existing = entries.firstIndex(where: { $0.id == item.id }) {
+            entries.remove(at: existing)
+        } else {
+            entries.insert(item, at: 0)
+        }
+        save()
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(entries) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+}
+
 struct AnimeRoute: Hashable {
     let anime: Anime
     let provider: String
@@ -212,25 +254,15 @@ struct ContentView: View {
     @State private var provider = "hianime"
     @State private var navigationPath: [AnimeRoute] = []
     @State private var activeSource = "hianime"
-    @AppStorage("aniFavoritesV1") private var favoritesData = Data()
+    @StateObject private var favorites = FavoriteLibrary()
     @Environment(\.openURL) private var openURL
 
-    private var favorites: [Anime] {
-        (try? JSONDecoder().decode([Anime].self, from: favoritesData)) ?? []
+    private func isFavorite(_ anime: Anime, source: String) -> Bool {
+        favorites.contains(anime, provider: source)
     }
 
-    private func isFavorite(_ anime: Anime) -> Bool {
-        favorites.contains { $0.id == anime.id }
-    }
-
-    private func toggleFavorite(_ anime: Anime) {
-        var saved = favorites
-        if saved.contains(where: { $0.id == anime.id }) {
-            saved.removeAll { $0.id == anime.id }
-        } else {
-            saved.insert(anime, at: 0)
-        }
-        if let data = try? JSONEncoder().encode(saved) { favoritesData = data }
+    private func toggleFavorite(_ anime: Anime, source: String) {
+        favorites.toggle(anime, provider: source)
     }
 
     private func openAnime(_ anime: Anime, source: String? = nil) {
@@ -486,8 +518,8 @@ struct ContentView: View {
                             .background(Style.accent, in: RoundedRectangle(cornerRadius: 13))
                             .foregroundStyle(.black)
                     }
-                    Button { toggleFavorite(anime) } label: {
-                        Image(systemName: isFavorite(anime) ? "checkmark" : "plus")
+                    Button { toggleFavorite(anime, source: provider) } label: {
+                        Image(systemName: isFavorite(anime, source: provider) ? "checkmark" : "plus")
                             .font(.title3.bold())
                             .frame(width: 50, height: 45)
                             .foregroundStyle(.white)
@@ -555,15 +587,16 @@ struct ContentView: View {
 
     private var favoritesPage: some View {
         VStack(alignment: .leading, spacing: 20) {
-            sectionTitle("المفضلة ديالي", subtitle: "الأنميات اللي عجبوك")
-            if favorites.isEmpty {
+            sectionTitle("المفضلة ديالي", subtitle: "الأنميات اللي زدتي للمكتبة")
+            if favorites.entries.isEmpty {
                 emptyMessage("المفضلة خاوية", symbol: "heart",
                              details: "زيد الأنميات اللي بغيتي من زر القلب.")
             } else {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 18) {
-                    ForEach(favorites) { anime in
-                        Button { openAnime(anime) } label: { AnimePosterCard(anime: anime) }
-                            .buttonStyle(.plain)
+                    ForEach(favorites.entries) { entry in
+                        Button { openAnime(entry.anime, source: entry.provider) } label: {
+                            AnimePosterCard(anime: entry.anime)
+                        }.buttonStyle(.plain)
                     }
                 }
             }
@@ -583,10 +616,10 @@ struct ContentView: View {
                         .background(.white.opacity(0.13), in: Capsule())
                 }
                 Spacer()
-                Button { toggleFavorite(anime) } label: {
-                    Image(systemName: isFavorite(anime) ? "heart.fill" : "heart")
+                Button { toggleFavorite(anime, source: provider) } label: {
+                    Image(systemName: isFavorite(anime, source: activeSource) ? "heart.fill" : "heart")
                         .font(.title3)
-                        .foregroundStyle(isFavorite(anime) ? Style.accent : .white)
+                        .foregroundStyle(isFavorite(anime, source: activeSource) ? Style.accent : .white)
                         .frame(width: 44, height: 44)
                         .background(.white.opacity(0.13), in: Circle())
                 }
