@@ -58,5 +58,20 @@ jobs:
                           print('HLS probe',label,'HTTP',e.code,flush=True)
                       except Exception as e:
                           print('HLS probe',label,type(e).__name__,str(e)[:100],flush=True)
+                  proxy=stream.get('playback_url')
+                  print('iOS playback URL available:',bool(proxy),flush=True)
+                  if not proxy:
+                      raise SystemExit('HLS relay is not deployed or returned no playback_url')
+                  try:
+                      req=urllib.request.Request(proxy,headers={'User-Agent':'Anilandar-iOS-Check'})
+                      with urllib.request.urlopen(req,timeout=35) as response:
+                          playlist=response.read(2500).decode('utf-8-sig','replace')
+                          print('relay playlist HTTP:',response.status,
+                                'HLS:',playlist.lstrip().startswith('#EXTM3U'),
+                                'type:',response.headers.get('Content-Type'),flush=True)
+                          if not playlist.lstrip().startswith('#EXTM3U'):
+                              raise SystemExit('Relay returned non-HLS data')
+                  except Exception as exc:
+                      raise SystemExit('Relay playback failed: '+str(exc)[:180])
                   break
           PY
