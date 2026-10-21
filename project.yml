@@ -1,4 +1,4 @@
-name: AniArabic
+name: Oyakon
 options:
   bundleIdPrefix: com.anianime
 settings:
@@ -11,18 +11,18 @@ settings:
     INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking: YES
     INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsArbitraryLoads: YES
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: 0.9.0
-    CURRENT_PROJECT_VERSION: 9
-    INFOPLIST_KEY_CFBundleShortVersionString: 0.9.0
-    INFOPLIST_KEY_CFBundleVersion: 9
+    MARKETING_VERSION: 1.0.0
+    CURRENT_PROJECT_VERSION: 10
+    INFOPLIST_KEY_CFBundleShortVersionString: 1.0.0
+    INFOPLIST_KEY_CFBundleVersion: 10
     PRODUCT_BUNDLE_IDENTIFIER: com.anianime.arabic
     ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 targets:
-  AniArabic:
+  Oyakon:
     type: application
     platform: iOS
     sources: [AniArabic]
     settings:
       base:
-        INFOPLIST_KEY_CFBundleDisplayName: Anilandar
+        INFOPLIST_KEY_CFBundleDisplayName: OYAKON

@@ -1,7 +1,7 @@
 name: Build unsigned iOS IPA
 on:
   push:
-    branches: [main, anilandar-v1-rebuild]
+    branches: [main, oyakon-liquid-glass-redesign]
   workflow_dispatch:
 
 permissions:
@@ -43,8 +43,8 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild \
-            -project AniArabic.xcodeproj \
-            -scheme AniArabic \
+            -project Oyakon.xcodeproj \
+            -scheme Oyakon \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
@@ -54,15 +54,15 @@ jobs:
 
       - name: Package unsigned IPA
         run: |
-          test -d build/Build/Products/Release-iphoneos/AniArabic.app
+          test -d build/Build/Products/Release-iphoneos/Oyakon.app
           mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/AniArabic.app Payload/
-          zip -qr Anilandar-unsigned.ipa Payload
-          ls -lh Anilandar-unsigned.ipa
+          cp -R build/Build/Products/Release-iphoneos/Oyakon.app Payload/
+          zip -qr OYAKON-unsigned.ipa Payload
+          ls -lh OYAKON-unsigned.ipa
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Anilandar-unsigned-IPA
-          path: Anilandar-unsigned.ipa
+          name: OYAKON-unsigned-IPA
+          path: OYAKON-unsigned.ipa
           if-no-files-found: error

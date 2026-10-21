@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct AnilandarApp: App {
+struct OyakonApp: App {
     @StateObject private var settings = AppSettings()
     @State private var showLaunchExperience = true
 

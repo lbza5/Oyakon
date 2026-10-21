@@ -21,7 +21,7 @@ struct ContentView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ZStack(alignment: .leading) {
-                AnilandarTheme.backgroundGradient.ignoresSafeArea()
+                OyakonBackdrop()
 
                 VStack(spacing: 0) {
                     header
@@ -69,7 +69,7 @@ struct ContentView: View {
             }
         }
         .environment(\.layoutDirection, settings.language.direction)
-        .tint(AnilandarTheme.cyan)
+        .tint(OyakonTheme.cyan)
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showingAbout) { AboutScreen() }
         .sheet(isPresented: $showingSupport) { SupportScreen() }
@@ -109,13 +109,13 @@ struct ContentView: View {
                 .frame(width: 43, height: 43)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 2) {
-                Text("Anilandar")
+                Text("OYAKON")
                     .font(.system(size: 21, weight: .bold, design: .rounded))
-                    .foregroundStyle(AnilandarTheme.text)
+                    .foregroundStyle(OyakonTheme.text)
                 Text(settings.t("tagline"))
                     .font(.system(size: 10.5))
                     .lineLimit(1)
-                    .foregroundStyle(AnilandarTheme.muted)
+                    .foregroundStyle(OyakonTheme.muted)
             }
             Spacer(minLength: 4)
             Menu {
@@ -139,7 +139,7 @@ struct ContentView: View {
             }
             .accessibilityLabel(settings.t("changeSource"))
         }
-        .foregroundStyle(AnilandarTheme.text)
+        .foregroundStyle(OyakonTheme.text)
     }
 
     private func changeSection(_ next: RootSection) {
@@ -157,8 +157,8 @@ struct ContentView: View {
                     .frame(width: 58, height: 58)
                     .clipShape(RoundedRectangle(cornerRadius: 15))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Anilandar").font(.title2.bold())
-                    Text(settings.t("tagline")).font(.caption).foregroundStyle(AnilandarTheme.muted)
+                    Text("OYAKON").font(.title2.bold())
+                    Text(settings.t("tagline")).font(.caption).foregroundStyle(OyakonTheme.muted)
                 }
                 Spacer(minLength: 0)
             }
@@ -167,7 +167,7 @@ struct ContentView: View {
             drawerButton("search", icon: "magnifyingglass") { changeSection(.search) }
             drawerButton("categories", icon: "square.grid.2x2.fill") { changeSection(.categories) }
             drawerButton("favorites", icon: "heart.fill") { changeSection(.favorites) }
-            Rectangle().fill(AnilandarTheme.border).frame(height: 1).padding(.vertical, 13)
+            Rectangle().fill(OyakonTheme.border).frame(height: 1).padding(.vertical, 13)
             drawerButton("settings", icon: "slider.horizontal.3") {
                 menuIsOpen = false; showingSettings = true
             }
@@ -180,11 +180,11 @@ struct ContentView: View {
             Spacer()
             HStack {
                 Image(systemName: "sparkle")
-                Text("ANILANDAR")
+                Text("OYAKON")
                     .tracking(2)
             }
             .font(.caption2.bold())
-            .foregroundStyle(AnilandarTheme.muted)
+            .foregroundStyle(OyakonTheme.muted)
         }
         .padding(.horizontal, 22)
         .padding(.top, 24)
@@ -195,6 +195,12 @@ struct ContentView: View {
             topLeadingRadius: 0, bottomLeadingRadius: 0,
             bottomTrailingRadius: 27, topTrailingRadius: 27
         ))
+        .overlay(alignment: .trailing) {
+            Rectangle()
+                .fill(LinearGradient(colors: [.white.opacity(0.30), OyakonTheme.violet.opacity(0.06)],
+                                     startPoint: .top, endPoint: .bottom))
+                .frame(width: 1)
+        }
     }
 
     private func drawerButton(_ key: String, icon: String, action: @escaping () -> Void) -> some View {
@@ -202,12 +208,12 @@ struct ContentView: View {
             HStack(spacing: 14) {
                 Image(systemName: icon)
                     .frame(width: 26)
-                    .foregroundStyle(AnilandarTheme.cyan)
+                    .foregroundStyle(OyakonTheme.cyan)
                 Text(settings.t(key))
                     .font(.system(size: 16, weight: .medium))
                 Spacer()
             }
-            .foregroundStyle(AnilandarTheme.text)
+            .foregroundStyle(OyakonTheme.text)
             .padding(.vertical, 14)
             .padding(.horizontal, 10)
             .contentShape(Rectangle())
@@ -223,8 +229,9 @@ struct ContentView: View {
             tab(.favorites, "favorites", icon: "heart.fill")
         }
         .padding(7)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(AnilandarTheme.border))
+        .glassEffect(.regular, in: .rect(cornerRadius: 29))
+        .overlay(RoundedRectangle(cornerRadius: 29).stroke(.white.opacity(0.23), lineWidth: 0.8))
+        .shadow(color: .black.opacity(0.30), radius: 23, y: 8)
     }
 
     private func tab(_ value: RootSection, _ key: String, icon: String) -> some View {
@@ -237,11 +244,17 @@ struct ContentView: View {
                 Text(settings.t(key)).font(.system(size: 10, weight: .medium)).lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .foregroundStyle(active ? AnilandarTheme.background : AnilandarTheme.muted)
+            .foregroundStyle(active ? OyakonTheme.text : OyakonTheme.muted)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 11)
-            .background(active ? AnilandarTheme.cyan : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 19))
+            .background(active ? Color.white.opacity(0.18) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 21))
+            .overlay {
+                if active {
+                    RoundedRectangle(cornerRadius: 21)
+                        .stroke(OyakonTheme.cyan.opacity(0.5), lineWidth: 1)
+                }
+            }
         }
         .buttonStyle(.plain)
     }
@@ -254,24 +267,78 @@ struct ContentView: View {
                 ProgressView(settings.t("loading")).frame(maxWidth: .infinity, minHeight: 210)
             } else if let first = catalog.featured.first {
                 hero(first)
+                quickGenreRail
                 sectionTitle(settings.t("featured"), subtitle: settings.t("explore"))
-                posterGrid(catalog.featured.dropFirst().map { $0 })
+                trendingRail
+                sectionTitle(settings.t("newStories"), subtitle: settings.t("explore"))
+                posterGrid(Array(catalog.featured.dropFirst().prefix(12)))
             } else {
                 homeEmptyState
             }
         }
     }
 
+    private var quickGenreRail: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            sectionTitle(settings.t("genres"), subtitle: settings.t("genreInfo"))
+            ScrollView(.horizontal) {
+                HStack(spacing: 10) {
+                    ForEach(Genre.all.prefix(6)) { genre in
+                        Button {
+                            section = .categories
+                            Task {
+                                await catalog.chooseGenre(genre.id, provider: settings.provider)
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: genre.icon)
+                                    .foregroundStyle(genre.tint)
+                                    .font(.system(size: 16, weight: .semibold))
+                                Text(settings.t(genre.id))
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(OyakonTheme.text)
+                            }
+                            .padding(.horizontal, 15)
+                            .padding(.vertical, 12)
+                            .glassEffect(.regular, in: .capsule)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    private var trendingRail: some View {
+        ScrollView(.horizontal) {
+            LazyHStack(alignment: .top, spacing: 13) {
+                ForEach(Array(catalog.featured.dropFirst().prefix(9))) { anime in
+                    Button {
+                        path.append(AnimeRoute(anime: anime, provider: settings.provider))
+                    } label: {
+                        AnimePosterCard(anime: anime, language: settings.language)
+                            .frame(width: 154)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, 3)
+        }
+        .scrollIndicators(.hidden)
+    }
+
     private var homeEmptyState: some View {
         VStack(spacing: 14) {
             Image(systemName: "sparkles.tv.fill").font(.system(size: 46))
-                .foregroundStyle(AnilandarTheme.cyan)
+                .foregroundStyle(OyakonTheme.cyan)
             Text(settings.t("explore")).font(.title3.bold())
             Button(settings.t("searchAction")) { changeSection(.search) }
                 .buttonStyle(.borderedProminent)
         }
         .frame(maxWidth: .infinity, minHeight: 230)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24))
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
     }
 
     private func hero(_ anime: Anime) -> some View {
@@ -281,13 +348,13 @@ struct ContentView: View {
             ZStack(alignment: .bottomLeading) {
                 RemotePoster(anime: anime, aspect: .landscape)
                     .frame(height: 330)
-                LinearGradient(colors: [.clear, .black.opacity(0.8), AnilandarTheme.background],
+                LinearGradient(colors: [.clear, .black.opacity(0.8), OyakonTheme.background],
                                startPoint: .top, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 12) {
                     Spacer()
                     Label(settings.t("featured"), systemImage: "sparkles")
                         .font(.caption.bold())
-                        .foregroundStyle(AnilandarTheme.cyan)
+                        .foregroundStyle(OyakonTheme.cyan)
                     Text(anime.displayTitle(for: settings.language))
                         .font(.system(size: 29, weight: .heavy))
                         .foregroundStyle(.white)
@@ -296,10 +363,10 @@ struct ContentView: View {
                     HStack {
                         Label(settings.t("watch"), systemImage: "play.fill")
                             .font(.subheadline.bold())
-                            .foregroundStyle(AnilandarTheme.background)
+                            .foregroundStyle(OyakonTheme.background)
                             .padding(.horizontal, 19)
                             .padding(.vertical, 12)
-                            .background(AnilandarTheme.cyan, in: Capsule())
+                            .background(OyakonTheme.accentGradient, in: Capsule())
                         Spacer()
                     }
                 }
@@ -307,7 +374,7 @@ struct ContentView: View {
             }
             .frame(height: 330)
             .clipShape(RoundedRectangle(cornerRadius: 27))
-            .overlay(RoundedRectangle(cornerRadius: 27).stroke(AnilandarTheme.border))
+            .overlay(RoundedRectangle(cornerRadius: 27).stroke(OyakonTheme.border))
         }
         .buttonStyle(.plain)
     }
@@ -316,7 +383,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 18) {
             sectionTitle(settings.t("search"), subtitle: settings.t("searchHint"))
             HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass").foregroundStyle(AnilandarTheme.cyan)
+                Image(systemName: "magnifyingglass").foregroundStyle(OyakonTheme.cyan)
                 TextField(settings.t("searchHint"), text: $catalog.searchQuery)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -328,9 +395,9 @@ struct ContentView: View {
                         Task { await catalog.search(provider: settings.provider) }
                     } label: {
                         Image(systemName: "arrow.up").font(.subheadline.bold())
-                            .foregroundStyle(AnilandarTheme.background)
+                            .foregroundStyle(OyakonTheme.background)
                             .frame(width: 34, height: 34)
-                            .background(AnilandarTheme.cyan, in: Circle())
+                            .background(OyakonTheme.cyan, in: Circle())
                     }
                 }
             }
@@ -369,17 +436,16 @@ struct ContentView: View {
                                     .frame(width: 26)
                                 Text(settings.t(genre.id))
                                     .font(.subheadline.bold())
-                                    .foregroundStyle(AnilandarTheme.text)
+                                    .foregroundStyle(OyakonTheme.text)
                                 Spacer(minLength: 0)
                             }
                             .padding(.horizontal, 12)
                             .frame(height: 58)
-                            .background(AnilandarTheme.raised.opacity(0.8),
-                                        in: RoundedRectangle(cornerRadius: 16))
+                            .glassEffect(.regular, in: .rect(cornerRadius: 18))
                             .overlay {
                                 RoundedRectangle(cornerRadius: 16)
                                     .stroke(genre.id == catalog.selectedGenre
-                                            ? AnilandarTheme.cyan : AnilandarTheme.border, lineWidth: 1.2)
+                                            ? OyakonTheme.cyan : OyakonTheme.border, lineWidth: 1.2)
                             }
                         }
                         .buttonStyle(.plain)
@@ -435,14 +501,14 @@ struct ContentView: View {
     private func sectionTitle(_ title: String, subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
-                Capsule().fill(AnilandarTheme.cyan).frame(width: 4, height: 23)
+                Capsule().fill(OyakonTheme.cyan).frame(width: 4, height: 23)
                 Text(title)
                     .font(.system(size: 23, weight: .bold))
-                    .foregroundStyle(AnilandarTheme.text)
+                    .foregroundStyle(OyakonTheme.text)
             }
             Text(subtitle)
                 .font(.caption)
-                .foregroundStyle(AnilandarTheme.muted)
+                .foregroundStyle(OyakonTheme.muted)
         }
     }
 
@@ -450,15 +516,15 @@ struct ContentView: View {
         VStack(spacing: 14) {
             Image(systemName: icon)
                 .font(.system(size: 41, weight: .light))
-                .foregroundStyle(AnilandarTheme.cyan)
+                .foregroundStyle(OyakonTheme.cyan)
             Text(text)
                 .font(.subheadline)
-                .foregroundStyle(AnilandarTheme.muted)
+                .foregroundStyle(OyakonTheme.muted)
                 .multilineTextAlignment(.center)
         }
         .padding(30)
         .frame(maxWidth: .infinity, minHeight: 175)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
     }
 }
 
@@ -471,9 +537,9 @@ struct RemotePoster: View {
     var body: some View {
         GeometryReader { bounds in
             ZStack {
-                LinearGradient(colors: [AnilandarTheme.raised,
-                                        AnilandarTheme.violet.opacity(0.43),
-                                        AnilandarTheme.background],
+                LinearGradient(colors: [OyakonTheme.raised,
+                                        OyakonTheme.violet.opacity(0.43),
+                                        OyakonTheme.background],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
                 if let url = anime.posterURL {
                     AsyncImage(url: url) { phase in
@@ -508,19 +574,19 @@ struct AnimePosterCard: View {
                 .aspectRatio(0.72, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 16).stroke(AnilandarTheme.border)
+                    RoundedRectangle(cornerRadius: 16).stroke(OyakonTheme.border)
                 }
             Text(anime.displayTitle(for: language))
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(AnilandarTheme.text)
+                .foregroundStyle(OyakonTheme.text)
                 .lineLimit(2)
                 .frame(height: 40, alignment: .topLeading)
                 .multilineTextAlignment(.leading)
             HStack(spacing: 5) {
-                Circle().fill(AnilandarTheme.cyan).frame(width: 5, height: 5)
+                Circle().fill(OyakonTheme.cyan).frame(width: 5, height: 5)
                 Text("ANIME").tracking(1)
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(AnilandarTheme.muted)
+                    .foregroundStyle(OyakonTheme.muted)
                 Spacer()
             }
         }
