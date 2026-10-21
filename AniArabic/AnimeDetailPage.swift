@@ -59,6 +59,8 @@ struct AnimeDetailView: View {
     @State private var player: AVPlayer?
     @State private var playerNote = ""
     @State private var playingStream: Stream?
+    @State private var expandedSynopsis = false
+    @State private var playbackSession = UUID()
 
     private var favorite: Bool {
         favorites.isFavorite(route.anime, provider: route.provider)
@@ -66,24 +68,39 @@ struct AnimeDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 28) {
                 heroImage
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 26) {
                     if let synopsis = route.anime.synopsis, !synopsis.isEmpty {
-                        Text(synopsis)
-                            .font(.subheadline)
-                            .foregroundStyle(OyakonTheme.muted)
-                            .lineLimit(5)
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.24)) { expandedSynopsis.toggle() }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text(synopsis)
+                                    .font(.subheadline)
+                                    .lineSpacing(5)
+                                    .foregroundStyle(OyakonTheme.muted)
+                                    .lineLimit(expandedSynopsis ? nil : 4)
+                                    .multilineTextAlignment(.leading)
+                                Image(systemName: expandedSynopsis ? "chevron.up" : "chevron.down")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(OyakonTheme.cyan)
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .padding(20)
+                            .background(OyakonTheme.surface, in: RoundedRectangle(cornerRadius: 24))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(settings.language == .arabic ? "ملخص القصة" : "Synopsis")
+                        .accessibilityHint(settings.language == .arabic ? "اضغط لعرض الملخص كاملاً أو اختصاره" : "Tap to expand or collapse")
                     }
                     HStack(spacing: 8) {
-                        Image(systemName: "play.rectangle.on.rectangle.fill")
-                            .foregroundStyle(OyakonTheme.cyan)
                         Text(settings.t("episodes"))
-                            .font(.title2.bold())
+                            .font(.system(.title2, design: .rounded).weight(.bold))
                         Spacer()
                         if !model.loadingEpisodes {
                             Text("\(model.episodes.count)")
-                                .font(.caption.bold())
+                                .font(.subheadline.monospacedDigit())
                                 .foregroundStyle(OyakonTheme.muted)
                         }
                     }
@@ -95,22 +112,23 @@ struct AnimeDetailView: View {
                     } else if model.episodes.isEmpty {
                         emptyEpisodes
                     } else {
-                        LazyVStack(spacing: 10) {
+                        LazyVStack(spacing: 12) {
                             ForEach(model.episodes) { episode in
                                 episodeCard(episode)
                             }
                         }
                     }
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, 22)
             }
-            .padding(.bottom, 35)
+            .padding(.bottom, 44)
         }
         .scrollIndicators(.hidden)
         .background(OyakonBackdrop())
         .foregroundStyle(OyakonTheme.text)
         .navigationTitle(route.anime.displayTitle(for: settings.language))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
         // Use a single native iOS back button. No second manual "Back" chip.
         .navigationBarBackButtonHidden(false)
         .toolbar(.visible, for: .navigationBar)
@@ -155,33 +173,61 @@ struct AnimeDetailView: View {
     }
 
     private var heroImage: some View {
-        ZStack(alignment: .bottomLeading) {
-            RemotePoster(anime: route.anime, aspect: .landscape)
-                .frame(height: 290)
-            LinearGradient(colors: [.clear, OyakonTheme.background.opacity(0.48),
-                                    OyakonTheme.background],
-                           startPoint: .top, endPoint: .bottom)
-            VStack(alignment: .leading, spacing: 9) {
-                Text(route.provider.uppercased())
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .tracking(2)
-                    .foregroundStyle(OyakonTheme.cyan)
-                Text(route.anime.displayTitle(for: settings.language))
-                    .font(.system(size: 29, weight: .heavy))
-                    .lineLimit(3)
-                    .multilineTextAlignment(.leading)
-                if let score = route.anime.score, !score.isEmpty, score != "N/A" {
-                    Label(score, systemImage: "star.fill")
-                        .font(.subheadline.bold())
-                        .foregroundStyle(.yellow)
-                }
+        VStack(spacing: 24) {
+            ZStack {
+                RemotePoster(anime: route.anime, aspect: .landscape)
+                    .frame(height: 340)
+                    .blur(radius: 32)
+                    .opacity(0.36)
+                    .overlay {
+                        LinearGradient(colors: [OyakonTheme.background.opacity(0.2), OyakonTheme.background],
+                                       startPoint: .top, endPoint: .bottom)
+                    }
+                RemotePoster(anime: route.anime, aspect: .portrait)
+                    .frame(width: 186, height: 270)
+                    .clipShape(RoundedRectangle(cornerRadius: 22))
+                    .overlay(RoundedRectangle(cornerRadius: 22).stroke(.white.opacity(0.14)))
+                    .shadow(color: .black.opacity(0.5), radius: 26, y: 18)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 17)
+            .frame(height: 320)
+            .clipped()
+
+            VStack(spacing: 16) {
+                HStack(spacing: 7) {
+                    Circle().fill(OyakonTheme.cyan).frame(width: 5, height: 5)
+                    Text(AppSource(rawValue: route.provider)?.title ?? route.provider)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(OyakonTheme.muted)
+                }
+                Text(route.anime.displayTitle(for: settings.language))
+                    .font(.system(.largeTitle, design: .rounded).weight(.bold))
+                    .tracking(-0.8)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 14) {
+                    if let score = route.anime.score, !score.isEmpty, score != "N/A" {
+                        Label(score, systemImage: "star.fill")
+                            .foregroundStyle(Color(red: 1, green: 0.86, blue: 0.56))
+                    }
+                    if let type = route.anime.type, !type.isEmpty {
+                        Text(type.replacingOccurrences(of: "_", with: " ").capitalized)
+                            .foregroundStyle(OyakonTheme.muted)
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                Button(action: toggleFavorite) {
+                    Label(settings.t(favorite ? "removeFavorite" : "addFavorite"),
+                          systemImage: favorite ? "heart.fill" : "heart")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 7)
+                }
+                .buttonStyle(.glass)
+                .tint(OyakonTheme.cyan)
+                .accessibilityIdentifier("detailSaveButton")
+            }
+            .padding(.horizontal, 24)
         }
-        .frame(height: 290)
-        .clipShape(RoundedRectangle(cornerRadius: 22))
-        .padding(.horizontal, 17)
     }
 
     private var emptyEpisodes: some View {
@@ -206,10 +252,10 @@ struct AnimeDetailView: View {
                 Task { await model.select(episode, route: route) }
             } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "play.square.stack.fill")
-                        .font(.system(size: 27, weight: .regular))
-                        .foregroundStyle(OyakonTheme.cyan)
-                        .frame(width: 40, height: 42)
+                    Text(String(format: "%02d", episode.display_num))
+                        .font(.system(.title3, design: .rounded).weight(.semibold).monospacedDigit())
+                        .foregroundStyle(active ? OyakonTheme.cyan : OyakonTheme.muted)
+                        .frame(minWidth: 36, minHeight: 42)
                     VStack(alignment: .leading, spacing: 5) {
                         Text("\(settings.t("episode")) \(episode.display_num)")
                             .font(.subheadline.bold())
@@ -222,14 +268,18 @@ struct AnimeDetailView: View {
                         }
                     }
                     Spacer()
-                    Image(systemName: active ? "chevron.up" : "chevron.down")
-                        .font(.caption.bold())
-                        .foregroundStyle(OyakonTheme.muted)
+                    Image(systemName: active ? "chevron.up" : "play.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(active ? OyakonTheme.cyan : OyakonTheme.text)
+                        .frame(width: 35, height: 35)
+                        .background(.white.opacity(0.06), in: Circle())
                 }
-                .padding(13)
+                .padding(16)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("\(settings.t("episode")) \(episode.display_num)")
+            .accessibilityAddTraits(active ? [.isSelected] : [])
 
             if active {
                 VStack(alignment: .leading, spacing: 12) {
@@ -245,8 +295,9 @@ struct AnimeDetailView: View {
                         }
                         .font(.caption.bold())
                     } else {
-                        Text(settings.t("quality")).font(.subheadline.bold())
-                            .foregroundStyle(OyakonTheme.cyan)
+                        Divider().overlay(.white.opacity(0.05))
+                        Text(settings.t("quality")).font(.caption.weight(.medium))
+                            .foregroundStyle(OyakonTheme.muted)
                         ForEach(model.streams) { link in
                             VStack(spacing: 9) {
                                 Button {
@@ -257,13 +308,13 @@ struct AnimeDetailView: View {
                                         .font(.subheadline.bold())
                                         .frame(maxWidth: .infinity)
                                         .padding(13)
-                                        .background(OyakonTheme.cyan,
-                                                    in: RoundedRectangle(cornerRadius: 13))
+                                        .background(OyakonTheme.cyan, in: Capsule())
                                         .foregroundStyle(OyakonTheme.background)
                                 }
+                                .buttonStyle(.plain)
                                 HStack(spacing: 8) {
                                     Button { openVLC(link) } label: {
-                                        Label(settings.t("openVLC"), systemImage: "play.rectangle")
+                                        Label(settings.t("openVLC"), systemImage: "play.rectangle.on.rectangle")
                                     }
                                     Button { copy(link) } label: {
                                         Label(settings.t("copyLink"), systemImage: "link")
@@ -278,14 +329,15 @@ struct AnimeDetailView: View {
                             .foregroundStyle(OyakonTheme.muted)
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 16)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 20)
             }
         }
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+        .background(active ? OyakonTheme.raised : OyakonTheme.surface,
+                    in: RoundedRectangle(cornerRadius: 22))
         .overlay {
-            RoundedRectangle(cornerRadius: 18)
-                .stroke(active ? OyakonTheme.cyan.opacity(0.55) : OyakonTheme.border)
+            RoundedRectangle(cornerRadius: 22)
+                .stroke(active ? OyakonTheme.cyan.opacity(0.28) : .white.opacity(0.045))
         }
     }
 
@@ -332,6 +384,8 @@ struct AnimeDetailView: View {
             return
         }
         stopPlayback()
+        let session = UUID()
+        playbackSession = session
         playingStream = stream
         let item = AVPlayerItem(url: url)
         player = AVPlayer(playerItem: item)
@@ -340,7 +394,7 @@ struct AnimeDetailView: View {
         // Explicit stalled-state feedback instead of a permanently black player.
         Task {
             try? await Task.sleep(for: .seconds(18))
-            guard showPlayer else { return }
+            guard showPlayer, playbackSession == session else { return }
             if item.status == .failed || player?.timeControlStatus == .waitingToPlayAtSpecifiedRate {
                 playerNote = settings.t("playbackTip")
             }
@@ -348,6 +402,7 @@ struct AnimeDetailView: View {
     }
 
     private func stopPlayback() {
+        playbackSession = UUID()
         player?.pause()
         player = nil
         playingStream = nil
@@ -362,10 +417,13 @@ struct AnimeDetailView: View {
                     Button {
                         showPlayer = false
                     } label: {
-                        Label(settings.t("close"), systemImage: "xmark.circle.fill")
-                            .font(.subheadline.bold())
+                        Image(systemName: "xmark")
+                            .font(.system(size: 16, weight: .semibold))
+                            .frame(width: 44, height: 44)
                             .foregroundStyle(.white)
                     }
+                    .buttonStyle(.glass)
+                    .accessibilityLabel(settings.t("close"))
                     Spacer()
                     if let stream = playingStream {
                         Button {
@@ -374,6 +432,8 @@ struct AnimeDetailView: View {
                             Image(systemName: "link").foregroundStyle(OyakonTheme.cyan)
                                 .frame(width: 44, height: 44)
                         }
+                        .buttonStyle(.glass)
+                        .accessibilityLabel(settings.t("copyLink"))
                     }
                 }
                 .padding(.horizontal, 20)

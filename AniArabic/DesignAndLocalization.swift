@@ -2,24 +2,26 @@ import SwiftUI
 import Combine
 
 enum OyakonTheme {
-    // Pearl / Obsidian / Lilac: a neutral transparent-glass visual system.
-    static let background = Color(red: 0.043, green: 0.043, blue: 0.063)
-    static let surface = Color(red: 0.078, green: 0.078, blue: 0.106)
-    static let raised = Color(red: 0.145, green: 0.129, blue: 0.213)
-    static let cyan = Color(red: 0.80, green: 0.70, blue: 1.00) // Legacy semantic accent identifier.
-    static let violet = Color(red: 0.64, green: 0.70, blue: 0.94)
-    static let text = Color(red: 0.98, green: 0.97, blue: 1.00)
-    static let muted = Color(red: 0.75, green: 0.73, blue: 0.81)
-    static let border = Color.white.opacity(0.19)
+    // Sakura at midnight: solid reading surfaces, luminous native navigation.
+    static let background = Color(red: 0.031, green: 0.047, blue: 0.094)
+    static let surface = Color(red: 0.065, green: 0.086, blue: 0.145)
+    static let raised = Color(red: 0.102, green: 0.125, blue: 0.200)
+    static let cyan = Color(red: 0.773, green: 0.765, blue: 1.000)
+    static let violet = Color(red: 0.529, green: 0.788, blue: 1.000)
+    static let ice = violet
+    static let sakura = Color(red: 0.973, green: 0.690, blue: 0.800)
+    static let text = Color(red: 0.969, green: 0.973, blue: 1.000)
+    static let muted = Color(red: 0.631, green: 0.675, blue: 0.773)
+    static let border = Color.white.opacity(0.09)
     static let accentGradient = LinearGradient(
         colors: [Color(red: 0.98, green: 0.95, blue: 1.00), cyan, violet],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
     static let backgroundGradient = LinearGradient(
         stops: [
-            .init(color: Color(red: 0.075, green: 0.075, blue: 0.11), location: 0.00),
+            .init(color: Color(red: 0.065, green: 0.082, blue: 0.145), location: 0.00),
             .init(color: background, location: 0.48),
-            .init(color: Color(red: 0.043, green: 0.043, blue: 0.063), location: 1.00)
+            .init(color: background, location: 1.00)
         ],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
@@ -138,9 +140,9 @@ enum LocalizedCopy {
         "aboutCopy": ("تطبيق مستقل لاستكشاف الأنمي ومتابعة الحلقات. المحتوى وروابط التشغيل تأتي من مصادر خارجية.", "An independent anime discovery and playback app. Content and streams are provided by third-party sources."),
         "thirdParty": ("هذا التطبيق غير تابع لأي منصة بث أخرى.", "Not affiliated with any third-party streaming platform."),
         "supportTitle": ("ادعم تطوير OYAKON", "Support OYAKON"),
-        "supportCopy": ("شكراً لرغبتك في دعم تطوير التطبيق. سيتم تفعيل التبرعات بعد إضافة رابط رسمي وآمن.", "Thank you for supporting development. Donations will be enabled once an official, secure link is configured."),
+        "supportCopy": ("دعمك يساهم في تطوير OYAKON وتحسين تجربة المشاهدة. شكراً لكونك جزءاً من الرحلة.", "Your support helps OYAKON grow and makes every detail better. Thank you for being part of the journey."),
         "donationSoon": ("التبرعات غير مفعّلة حالياً", "Donations are not enabled yet"),
-        "donationMethod": ("يمكن استخدام صفحة Ko-fi عامة للمطور لاحقاً، من دون جمع معلومات الدفع داخل التطبيق.", "A public creator Ko-fi page can be added later. This app will not collect payment details."),
+        "donationMethod": ("تابع إلى صفحة OYAKON الرسمية على Ko-fi لإتمام دعمك.", "Continue to OYAKON’s official Ko-fi page to support development."),
         "appearance": ("المظهر", "Appearance"),
         "darkMode": ("مظهر ليلي", "Dark appearance"),
         "action": ("أكشن", "Action"),

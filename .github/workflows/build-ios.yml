@@ -33,10 +33,10 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Generate 1024px icon and splash mark
+      - name: Prepare original Sakura icon and splash mark
         run: |
-          python -m pip install --disable-pip-version-check pillow numpy
-          python scripts/generate_brand.py
+          python -m pip install --disable-pip-version-check pillow
+          python scripts/prepare_brand.py
 
       - name: Check favorites migration and persistence
         run: |

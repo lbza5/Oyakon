@@ -130,7 +130,13 @@ final class AnimeCatalog: ObservableObject {
     @Published private(set) var loadingCategory = false
     @Published var error: String?
     @Published var selectedGenre = "action"
-    @Published var searchQuery = ""
+    @Published var searchQuery = "" {
+        didSet {
+            searchGeneration += 1
+            results = []
+            searching = false
+        }
+    }
     private let api: AnimeAPI
 
     init(api: AnimeAPI = AnimeAPI()) { self.api = api }
@@ -168,7 +174,7 @@ final class AnimeCatalog: ObservableObject {
             guard generation == searchGeneration else { return }
             results = items
         } catch {
-            guard generation == searchGeneration else { return }
+            guard generation == searchGeneration, !Task.isCancelled else { return }
             self.error = error.localizedDescription
         }
     }

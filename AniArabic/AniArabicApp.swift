@@ -10,6 +10,7 @@ struct OyakonApp: App {
             ZStack {
                 ContentView()
                     .environmentObject(settings)
+                    .allowsHitTesting(!showLaunchExperience)
 
                 if showLaunchExperience {
                     LaunchExperience()
@@ -21,8 +22,13 @@ struct OyakonApp: App {
             .environment(\.layoutDirection, settings.language.direction)
             .preferredColorScheme(.dark)
             .task {
-                try? await Task.sleep(for: .seconds(1.65))
-                withAnimation(.easeOut(duration: 0.43)) {
+                do {
+                    try await Task.sleep(for: .seconds(2.2))
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.3)) {
                     showLaunchExperience = false
                 }
             }
