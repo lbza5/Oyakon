@@ -36,11 +36,13 @@ struct ContentView: View {
                             }
                         }
                         .padding(.horizontal, 18)
-                        .padding(.bottom, 40)
+                        .padding(.bottom, 110)
                     }
                     .scrollIndicators(.hidden)
                     .scrollDismissesKeyboard(.interactively)
 
+                }
+                .overlay(alignment: .bottom) {
                     bottomBar
                         .padding(.horizontal, 38)
                         .padding(.bottom, 8)
