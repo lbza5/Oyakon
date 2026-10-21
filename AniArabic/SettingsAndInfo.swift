@@ -42,8 +42,7 @@ struct SettingsScreen: View {
                                             }
                                         }
                                         .padding(13)
-                                        .background(OyakonTheme.raised,
-                                                    in: RoundedRectangle(cornerRadius: 13))
+                                        .glassEffect(.regular, in: .rect(cornerRadius: 13))
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -62,8 +61,7 @@ struct SettingsScreen: View {
                                     .foregroundStyle(OyakonTheme.cyan)
                             }
                             .padding(13)
-                            .background(OyakonTheme.raised,
-                                        in: RoundedRectangle(cornerRadius: 13))
+                            .glassEffect(.regular, in: .rect(cornerRadius: 13))
                         }
                     }
                     .padding(18)
@@ -123,7 +121,7 @@ struct SettingsScreen: View {
             content()
         }
         .padding(17)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(OyakonTheme.border))
     }
 }
@@ -167,7 +165,7 @@ struct AboutScreen: View {
                     }
                     .padding(25)
                     .frame(maxWidth: .infinity)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28))
+                    .glassEffect(.regular, in: .rect(cornerRadius: 28))
                     .padding(19)
                 }
             }
