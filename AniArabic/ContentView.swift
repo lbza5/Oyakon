@@ -132,7 +132,7 @@ private enum ServiceError: LocalizedError {
                 URLQueryItem(name: "genre", value: genre),
                 URLQueryItem(name: "limit", value: "24")
             ])
-        } catch { error = error.localizedDescription }
+        } catch { self.error = error.localizedDescription }
     }
 
     func search(_ query: String, provider: String) async {
