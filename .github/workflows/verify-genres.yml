@@ -1,0 +1,28 @@
+name: Verify distinct genre results
+on:
+  push:
+    branches: [anilandar-v1-rebuild]
+    paths:
+      - .github/workflows/verify-genres.yml
+  workflow_dispatch:
+jobs:
+  genres:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Compare genre IDs from deployed API
+        run: |
+          python - <<'PY'
+          import json, urllib.request, urllib.parse
+          u="https://ani-arabic-api.onrender.com/browse"
+          snapshots={}
+          for g in ("action","romance","comedy","horror"):
+              link=u+"?"+urllib.parse.urlencode({"provider":"hianime","genre":g,"limit":"24"})
+              try:
+                  with urllib.request.urlopen(link,timeout=55) as r:
+                      rows=json.load(r)
+                  snapshots[g]=[x["id"] for x in rows]
+                  print(g,"count",len(rows),"first",snapshots[g][:5],flush=True)
+              except Exception as err: print(g,type(err).__name__,str(err)[:180])
+          for a,b in (("action","romance"),("action","comedy"),("romance","horror")):
+              print("SAME?",a,b,snapshots.get(a)==snapshots.get(b),flush=True)
+          PY
