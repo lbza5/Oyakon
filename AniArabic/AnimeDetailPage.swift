@@ -133,7 +133,7 @@ struct AnimeDetailView: View {
                     .font(.subheadline.bold())
                     .foregroundStyle(OyakonTheme.text)
                     .padding(.horizontal, 20).padding(.vertical, 12)
-                    .background(.regularMaterial, in: Capsule())
+                    .glassEffect(.regular, in: .capsule)
                     .padding(.top, 12)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -282,7 +282,7 @@ struct AnimeDetailView: View {
                 .padding(.bottom, 16)
             }
         }
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .glassEffect(.regular, in: .rect(cornerRadius: 18))
         .overlay {
             RoundedRectangle(cornerRadius: 18)
                 .stroke(active ? OyakonTheme.cyan.opacity(0.55) : OyakonTheme.border)
