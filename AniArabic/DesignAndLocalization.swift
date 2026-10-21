@@ -1,23 +1,44 @@
 import SwiftUI
 import Combine
 
-enum AnilandarTheme {
-    static let background = Color(red: 0.024, green: 0.043, blue: 0.088)
-    static let surface = Color(red: 0.063, green: 0.096, blue: 0.156)
-    static let raised = Color(red: 0.094, green: 0.133, blue: 0.204)
-    static let cyan = Color(red: 0.39, green: 0.93, blue: 0.87)
-    static let violet = Color(red: 0.58, green: 0.56, blue: 0.98)
-    static let text = Color(red: 0.97, green: 0.98, blue: 1.00)
-    static let muted = Color(red: 0.64, green: 0.72, blue: 0.80)
-    static let border = Color.white.opacity(0.11)
+enum OyakonTheme {
+    // Pearl / Obsidian / Lilac: a neutral transparent-glass visual system.
+    static let background = Color(red: 0.045, green: 0.038, blue: 0.068)
+    static let surface = Color(red: 0.090, green: 0.077, blue: 0.135)
+    static let raised = Color(red: 0.145, green: 0.129, blue: 0.213)
+    static let cyan = Color(red: 0.80, green: 0.70, blue: 1.00) // Legacy semantic accent identifier.
+    static let violet = Color(red: 0.96, green: 0.71, blue: 0.91)
+    static let text = Color(red: 0.98, green: 0.97, blue: 1.00)
+    static let muted = Color(red: 0.75, green: 0.73, blue: 0.81)
+    static let border = Color.white.opacity(0.19)
     static let accentGradient = LinearGradient(
-        colors: [cyan, violet],
+        colors: [Color(red: 0.98, green: 0.95, blue: 1.00), cyan, violet],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
     static let backgroundGradient = LinearGradient(
-        colors: [background, Color(red: 0.03, green: 0.08, blue: 0.14), background],
-        startPoint: .top, endPoint: .bottomTrailing
+        stops: [
+            .init(color: Color(red: 0.12, green: 0.09, blue: 0.19), location: 0.00),
+            .init(color: background, location: 0.48),
+            .init(color: Color(red: 0.06, green: 0.049, blue: 0.09), location: 1.00)
+        ],
+        startPoint: .topLeading, endPoint: .bottomTrailing
     )
+}
+
+struct OyakonBackdrop: View {
+    var body: some View {
+        ZStack {
+            OyakonTheme.backgroundGradient
+            RadialGradient(
+                colors: [OyakonTheme.cyan.opacity(0.20), .clear],
+                center: .topTrailing, startRadius: 12, endRadius: 420
+            )
+            RadialGradient(
+                colors: [OyakonTheme.violet.opacity(0.14), .clear],
+                center: .bottomLeading, startRadius: 10, endRadius: 440
+            )
+        }.ignoresSafeArea()
+    }
 }
 
 enum AppLanguage: String, CaseIterable, Identifiable {
@@ -116,7 +137,7 @@ enum LocalizedCopy {
         "build": ("رقم البناء", "Build"),
         "aboutCopy": ("تطبيق مستقل لاستكشاف الأنمي ومتابعة الحلقات. المحتوى وروابط التشغيل تأتي من مصادر خارجية.", "An independent anime discovery and playback app. Content and streams are provided by third-party sources."),
         "thirdParty": ("هذا التطبيق غير تابع لأي منصة بث أخرى.", "Not affiliated with any third-party streaming platform."),
-        "supportTitle": ("ادعم تطوير Anilandar", "Support Anilandar"),
+        "supportTitle": ("ادعم تطوير OYAKON", "Support OYAKON"),
         "supportCopy": ("شكراً لرغبتك في دعم تطوير التطبيق. سيتم تفعيل التبرعات بعد إضافة رابط رسمي وآمن.", "Thank you for supporting development. Donations will be enabled once an official, secure link is configured."),
         "donationSoon": ("التبرعات غير مفعّلة حالياً", "Donations are not enabled yet"),
         "donationMethod": ("يمكن استخدام صفحة Ko-fi عامة للمطور لاحقاً، من دون جمع معلومات الدفع داخل التطبيق.", "A public creator Ko-fi page can be added later. This app will not collect payment details."),
@@ -134,7 +155,7 @@ enum LocalizedCopy {
         "horror": ("رعب", "Horror"),
         "noStreams": ("لم يعثر المصدر على روابط تشغيل.", "No streaming links returned by this source."),
         "serviceStatus": ("حالة الخدمة", "Service status"),
-        "developer": ("من تطوير فريق Anilandar", "Built for Anilandar"),
+        "developer": ("من تطوير فريق OYAKON", "Built for OYAKON"),
         "continue": ("متابعة", "Continue"),
     ]
 
@@ -150,13 +171,13 @@ struct Genre: Identifiable, Hashable {
     let tint: Color
 
     static let all: [Genre] = [
-        .init(id:"action", icon:"bolt.fill", tint:AnilandarTheme.cyan),
-        .init(id:"adventure", icon:"safari.fill", tint:AnilandarTheme.violet),
+        .init(id:"action", icon:"bolt.fill", tint:OyakonTheme.cyan),
+        .init(id:"adventure", icon:"safari.fill", tint:OyakonTheme.violet),
         .init(id:"comedy", icon:"face.smiling.fill", tint:Color(red: 1, green: 0.80, blue: 0.51)),
         .init(id:"drama", icon:"theatermasks.fill", tint:Color(red: 0.93, green: 0.48, blue: 0.71)),
-        .init(id:"fantasy", icon:"sparkles", tint:AnilandarTheme.violet),
+        .init(id:"fantasy", icon:"sparkles", tint:OyakonTheme.violet),
         .init(id:"romance", icon:"heart.fill", tint:Color(red: 1, green: 0.54, blue: 0.64)),
-        .init(id:"sci-fi", icon:"moon.stars.fill", tint:AnilandarTheme.cyan),
+        .init(id:"sci-fi", icon:"moon.stars.fill", tint:OyakonTheme.cyan),
         .init(id:"mystery", icon:"eye.fill", tint:Color(red: 0.68, green: 0.77, blue: 1)),
         .init(id:"sports", icon:"figure.run", tint:Color(red: 0.68, green: 0.98, blue: 0.70)),
         .init(id:"horror", icon:"flame.fill", tint:Color(red: 1, green: 0.62, blue: 0.52))
