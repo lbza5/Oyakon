@@ -195,6 +195,12 @@ struct ContentView: View {
             topLeadingRadius: 0, bottomLeadingRadius: 0,
             bottomTrailingRadius: 27, topTrailingRadius: 27
         ))
+        .overlay(alignment: .trailing) {
+            Rectangle()
+                .fill(LinearGradient(colors: [.white.opacity(0.30), OyakonTheme.violet.opacity(0.06)],
+                                     startPoint: .top, endPoint: .bottom))
+                .frame(width: 1)
+        }
     }
 
     private func drawerButton(_ key: String, icon: String, action: @escaping () -> Void) -> some View {
@@ -223,8 +229,9 @@ struct ContentView: View {
             tab(.favorites, "favorites", icon: "heart.fill")
         }
         .padding(7)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
-        .overlay(RoundedRectangle(cornerRadius: 24).stroke(OyakonTheme.border))
+        .glassEffect(.regular, in: .rect(cornerRadius: 29))
+        .overlay(RoundedRectangle(cornerRadius: 29).stroke(.white.opacity(0.23), lineWidth: 0.8))
+        .shadow(color: .black.opacity(0.30), radius: 23, y: 8)
     }
 
     private func tab(_ value: RootSection, _ key: String, icon: String) -> some View {
@@ -237,11 +244,17 @@ struct ContentView: View {
                 Text(settings.t(key)).font(.system(size: 10, weight: .medium)).lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .foregroundStyle(active ? OyakonTheme.background : OyakonTheme.muted)
+            .foregroundStyle(active ? OyakonTheme.text : OyakonTheme.muted)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 11)
-            .background(active ? OyakonTheme.cyan : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 19))
+            .background(active ? Color.white.opacity(0.18) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 21))
+            .overlay {
+                if active {
+                    RoundedRectangle(cornerRadius: 21)
+                        .stroke(OyakonTheme.cyan.opacity(0.5), lineWidth: 1)
+                }
+            }
         }
         .buttonStyle(.plain)
     }
@@ -271,7 +284,7 @@ struct ContentView: View {
                 .buttonStyle(.borderedProminent)
         }
         .frame(maxWidth: .infinity, minHeight: 230)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24))
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
     }
 
     private func hero(_ anime: Anime) -> some View {
@@ -299,7 +312,7 @@ struct ContentView: View {
                             .foregroundStyle(OyakonTheme.background)
                             .padding(.horizontal, 19)
                             .padding(.vertical, 12)
-                            .background(OyakonTheme.cyan, in: Capsule())
+                            .background(OyakonTheme.accentGradient, in: Capsule())
                         Spacer()
                     }
                 }
@@ -374,8 +387,7 @@ struct ContentView: View {
                             }
                             .padding(.horizontal, 12)
                             .frame(height: 58)
-                            .background(OyakonTheme.raised.opacity(0.8),
-                                        in: RoundedRectangle(cornerRadius: 16))
+                            .glassEffect(.regular, in: .rect(cornerRadius: 18))
                             .overlay {
                                 RoundedRectangle(cornerRadius: 16)
                                     .stroke(genre.id == catalog.selectedGenre
@@ -458,7 +470,7 @@ struct ContentView: View {
         }
         .padding(30)
         .frame(maxWidth: .infinity, minHeight: 175)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
     }
 }
 
