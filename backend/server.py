@@ -86,6 +86,36 @@ def discover(provider: str = "hianime", limit: int = Query(default=16, ge=1, le=
     return result
 
 
+
+GENRE_SLUGS = {"action", "adventure", "comedy", "drama", "fantasy", "romance", "sci-fi", "mystery", "sports", "horror"}
+
+@app.get("/genres")
+def genre_list():
+    return [{"slug": key, "name_ar": label} for key, label in [
+        ("action", "أكشن"), ("adventure", "مغامرات"),
+        ("comedy", "كوميديا"), ("drama", "دراما"),
+        ("fantasy", "فانتازيا"), ("romance", "رومانسي"),
+        ("sci-fi", "خيال علمي"), ("mystery", "غموض"),
+        ("sports", "رياضة"), ("horror", "رعب")
+    ]]
+
+@app.get("/browse")
+def browse(provider: str = "hianime",
+           genre: str = Query(default="action", min_length=2, max_length=25),
+           limit: int = Query(default=24, ge=1, le=50)):
+    if provider != "hianime":
+        raise HTTPException(400, "التصنيفات حالياً متوفرة لمصدر HiAnime فقط.")
+    if genre not in GENRE_SLUGS:
+        raise HTTPException(400, "تصنيف غير معروف.")
+    source = provider_for(provider)
+    url = f"{source.BASE_URL}/genres/{genre}"
+    response = source._get(url)
+    if response is None or response.status_code != 200:
+        raise HTTPException(502, "ما قدرناش نجيبو هاد التصنيف دابا.")
+    found = source._parse_list(response.text.split('id="main-sidebar"')[0])
+    return _enrich(provider, [asdict(a) for a in found[:limit]], url)
+
+
 @app.get("/episodes")
 def episodes(provider: str, id: str):
     """Normalize dataclass episodes: HiAnime sends display_num as text."""
