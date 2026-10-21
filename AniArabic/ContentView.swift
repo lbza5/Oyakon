@@ -66,6 +66,8 @@ private enum ServiceError: LocalizedError {
     @Published var results: [Anime] = []
     @Published var episodes: [Episode] = []
     @Published var streams: [Stream] = []
+    @Published var genreResults: [Anime] = []
+    @Published var genreLoading = false
     @Published var selected: Anime?
     @Published var selectedEpisode: Episode?
     @Published var busyDiscovery = false
@@ -100,6 +102,7 @@ private enum ServiceError: LocalizedError {
         results = []
         selected = nil
         selectedEpisode = nil
+        genreResults = []
         episodes = []
         streams = []
     }
@@ -116,6 +119,20 @@ private enum ServiceError: LocalizedError {
             // Discovery is optional: search stays available when a provider is down.
             featured = []
         }
+    }
+
+    func browse(provider: String, genre: String) async {
+        guard provider == "hianime" else { genreResults = []; return }
+        genreLoading = true
+        genreResults = []
+        defer { genreLoading = false }
+        do {
+            genreResults = try await request("browse", params: [
+                URLQueryItem(name: "provider", value: provider),
+                URLQueryItem(name: "genre", value: genre),
+                URLQueryItem(name: "limit", value: "24")
+            ])
+        } catch { error = error.localizedDescription }
     }
 
     func search(_ query: String, provider: String) async {
