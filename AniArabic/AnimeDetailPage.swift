@@ -2,388 +2,398 @@ import SwiftUI
 import AVKit
 import UIKit
 
-/// Independent per-screen state: navigating back never reuses another anime's
-/// episodes or the previous selected streaming link.
+// Detail screens own their state; they never reuse the previous anime's episodes.
 @MainActor
-final class DetailSession: ObservableObject {
-    @Published var episodes: [Episode] = []
-    @Published var selectedEpisode: Episode?
-    @Published var streams: [Stream] = []
-    @Published var loadingEpisodes = false
-    @Published var loadingStreams = false
-    @Published var alertText: String?
-    @Published var player: AVPlayer?
-    @Published var showPlayer = false
-    @Published var playerNote: String?
+final class AnimeDetailModel: ObservableObject {
+    @Published private(set) var episodes: [Episode] = []
+    @Published private(set) var streams: [Stream] = []
+    @Published private(set) var selected: Episode?
+    @Published private(set) var loadingEpisodes = false
+    @Published private(set) var loadingStreams = false
+    @Published var hasError = false
 
-    private let origin = URL(string: "https://ani-arabic-api.onrender.com")!
-    private var requestedEpisodeID: String?
+    private let api = AnimeAPI()
+    private var requestNumber = 0
 
-    private func fetch<T: Decodable>(_ endpoint: String, params: [URLQueryItem]) async throws -> T {
-        var c = URLComponents(url: origin.appendingPathComponent(endpoint), resolvingAgainstBaseURL: false)
-        c?.queryItems = params
-        guard let url = c?.url else { throw URLError(.badURL) }
-        var req = URLRequest(url: url)
-        req.timeoutInterval = 55
-        let (data, response) = try await URLSession.shared.data(for: req)
-        guard let http = response as? HTTPURLResponse else {
-            throw NSError(domain: "Anilandar", code: 1, userInfo: [NSLocalizedDescriptionKey: "السيرفر ما جاوبش."])
-        }
-        guard (200...299).contains(http.statusCode) else {
-            let message = (try? JSONDecoder().decode(DetailError.self, from: data))?.detail
-            throw NSError(domain: "Anilandar", code: http.statusCode, userInfo: [
-                NSLocalizedDescriptionKey: message ?? "تعذر الاتصال بالسيرفر (\(http.statusCode))."
-            ])
-        }
-        do { return try JSONDecoder().decode(T.self, from: data) }
-        catch { throw NSError(domain: "Anilandar", code: 2, userInfo: [
-            NSLocalizedDescriptionKey: "السيرفر رجع بيانات غير مفهومة. عاود المحاولة."
-        ]) }
-    }
-
-    func load(route: AnimeRoute) async {
+    func load(_ route: AnimeRoute) async {
         loadingEpisodes = true
-        selectedEpisode = nil
         episodes = []
         streams = []
+        selected = nil
         defer { loadingEpisodes = false }
         do {
-            episodes = try await fetch("episodes", params: [
-                .init(name: "provider", value: route.provider),
-                .init(name: "id", value: route.anime.id)
-            ])
-            if episodes.isEmpty { alertText = "ما لقيناش حلقات لهذا الأنمي فالمصدر الحالي." }
-        } catch { alertText = error.localizedDescription }
+            episodes = try await api.episodes(anime: route.anime, provider: route.provider)
+        } catch { hasError = true }
     }
 
-    func select(_ ep: Episode, route: AnimeRoute) async {
-        requestedEpisodeID = ep.id
-        selectedEpisode = ep
+    func select(_ episode: Episode, route: AnimeRoute) async {
+        requestNumber += 1
+        let requestID = requestNumber
+        selected = episode
         streams = []
         loadingStreams = true
-        defer { if requestedEpisodeID == ep.id { loadingStreams = false } }
+        defer { if requestID == requestNumber { loadingStreams = false } }
         do {
-            let resolved: [Stream] = try await fetch("streams", params: [
-                .init(name: "provider", value: route.provider),
-                .init(name: "id", value: route.anime.id),
-                .init(name: "episode", value: ep.number),
-                .init(name: "type", value: route.anime.type ?? "SERIES")
-            ])
-            guard requestedEpisodeID == ep.id else { return }
-            streams = resolved
-            if resolved.isEmpty { alertText = "ما كاين حتى رابط تشغيل لهاد الحلقة." }
+            let links = try await api.streams(anime: route.anime, episode: episode,
+                                              provider: route.provider)
+            guard requestID == requestNumber else { return }
+            streams = links
+            if links.isEmpty { hasError = true }
         } catch {
-            guard requestedEpisodeID == ep.id else { return }
-            alertText = error.localizedDescription
+            guard requestID == requestNumber else { return }
+            hasError = true
         }
-    }
-
-    func play(_ stream: Stream) {
-        guard let url = URL(string: stream.playableURL),
-              url.scheme == "https" || url.scheme == "http" else {
-            alertText = "رابط الفيديو غير صالح."
-            return
-        }
-        player?.pause()
-        playerNote = nil
-        // The API returns a signed HTTPS HLS proxy URL with correct MIME and
-        // rewritten segment/key references. No private AVFoundation headers.
-        let item = AVPlayerItem(url: url)
-        player = AVPlayer(playerItem: item)
-        showPlayer = true
-
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(14))
-            guard let self, self.showPlayer else { return }
-            if item.status == .failed {
-                self.playerNote = item.error?.localizedDescription ?? "فشل المشغل في فتح الفيديو."
-            } else if self.player?.timeControlStatus == .waitingToPlayAtSpecifiedRate {
-                self.playerNote = "الفيديو مازال كيتحمّل. إلا طول، جرّب VLC أو عاود فتح الحلقة."
-            }
-        }
-    }
-
-    func closePlayer() {
-        player?.pause()
-        player = nil
-        showPlayer = false
-        playerNote = nil
     }
 }
 
-private struct DetailError: Decodable { let detail: String? }
-
-struct AnimeDetailPage: View {
+struct AnimeDetailView: View {
     let route: AnimeRoute
-    @ObservedObject var favorites: FavoriteLibrary
-    @StateObject private var session = DetailSession()
-    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var favorites: FavoritesStore
+    @StateObject private var model = AnimeDetailModel()
     @Environment(\.openURL) private var openURL
-    @State private var showFavoriteToast = false
 
-    private let purple = Color(red: 0.78, green: 0.57, blue: 1.0)
-    private let dark = Color(red: 0.08, green: 0.05, blue: 0.15)
-    private let muted = Color(red: 0.75, green: 0.71, blue: 0.85)
+    @State private var toast = ""
+    @State private var showToast = false
+    @State private var showPlayer = false
+    @State private var player: AVPlayer?
+    @State private var playerNote = ""
+    @State private var playingStream: Stream?
 
-    private var liked: Bool {
-        favorites.contains(route.anime, provider: route.provider)
+    private var favorite: Bool {
+        favorites.isFavorite(route.anime, provider: route.provider)
     }
 
     var body: some View {
-        ScrollViewReader { reader in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    detailHeader
-                    posterHeader
-                    HStack {
-                        Label("الحلقات", systemImage: "play.rectangle.on.rectangle")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                heroImage
+                VStack(alignment: .leading, spacing: 12) {
+                    if let synopsis = route.anime.synopsis, !synopsis.isEmpty {
+                        Text(synopsis)
+                            .font(.subheadline)
+                            .foregroundStyle(AnilandarTheme.muted)
+                            .lineLimit(5)
+                    }
+                    HStack(spacing: 8) {
+                        Image(systemName: "play.rectangle.on.rectangle.fill")
+                            .foregroundStyle(AnilandarTheme.cyan)
+                        Text(settings.t("episodes"))
                             .font(.title2.bold())
                         Spacer()
-                        Text("\(session.episodes.count) حلقة")
-                            .font(.caption).foregroundStyle(muted)
+                        if !model.loadingEpisodes {
+                            Text("\(model.episodes.count)")
+                                .font(.caption.bold())
+                                .foregroundStyle(AnilandarTheme.muted)
+                        }
                     }
-                    .padding(.horizontal, 18)
+                    .foregroundStyle(AnilandarTheme.text)
 
-                    if session.loadingEpisodes {
-                        ProgressView("جاري تحميل الحلقات")
-                            .frame(maxWidth: .infinity, minHeight: 130)
-                    } else if session.episodes.isEmpty {
-                        Text("ما لقيتش الحلقات، جرّب مصدر آخر.")
-                            .frame(maxWidth: .infinity, minHeight: 100)
-                            .foregroundStyle(muted)
+                    if model.loadingEpisodes {
+                        ProgressView(settings.t("loadingEpisodes"))
+                            .frame(maxWidth: .infinity, minHeight: 165)
+                    } else if model.episodes.isEmpty {
+                        emptyEpisodes
                     } else {
-                        LazyVStack(spacing: 9) {
-                            ForEach(session.episodes) { episode in
-                                VStack(spacing: 0) {
-                                    Button {
-                                        Task { await session.select(episode, route: route) }
-                                    } label: {
-                                        HStack(spacing: 12) {
-                                            Image(systemName: "play.circle.fill")
-                                                .font(.system(size: 34))
-                                                .foregroundStyle(purple)
-                                            VStack(alignment: .leading, spacing: 4) {
-                                                Text("الحلقة \(episode.display_num)")
-                                                    .foregroundStyle(.white)
-                                                    .font(.headline)
-                                                if let title = episode.title, !title.isEmpty {
-                                                    Text(title)
-                                                        .lineLimit(1).font(.caption)
-                                                        .foregroundStyle(muted)
-                                                }
-                                            }
-                                            Spacer()
-                                            Image(systemName: session.selectedEpisode?.id == episode.id
-                                                ? "chevron.up" : "chevron.down")
-                                                .foregroundStyle(muted)
-                                        }
-                                        .padding(13)
-                                    }
-                                    .buttonStyle(.plain)
-
-                                    if session.selectedEpisode?.id == episode.id {
-                                        streamOptions(episode)
-                                            .padding(.horizontal, 13)
-                                            .padding(.bottom, 14)
-                                    }
-                                }
-                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 18)
-                                        .stroke(session.selectedEpisode?.id == episode.id
-                                            ? purple.opacity(0.55) : .white.opacity(0.08))
-                                }
-                                .id(episode.id)
+                        LazyVStack(spacing: 10) {
+                            ForEach(model.episodes) { episode in
+                                episodeCard(episode)
                             }
                         }
-                        .padding(.horizontal, 18)
                     }
                 }
-                .padding(.bottom, 40)
+                .padding(.horizontal, 18)
             }
-            .scrollIndicators(.hidden)
+            .padding(.bottom, 35)
         }
-        .foregroundStyle(.white)
-        .background(dark.ignoresSafeArea())
-        .toolbar(.visible, for: .navigationBar)
-        .navigationBarBackButtonHidden(false)
-        .navigationTitle(route.anime.title)
+        .scrollIndicators(.hidden)
+        .background(AnilandarTheme.backgroundGradient.ignoresSafeArea())
+        .foregroundStyle(AnilandarTheme.text)
+        .navigationTitle(route.anime.displayTitle(for: settings.language))
         .navigationBarTitleDisplayMode(.inline)
-        .task { await session.load(route: route) }
-        .alert("Anilandar", isPresented: Binding(
-            get: { session.alertText != nil },
-            set: { if !$0 { session.alertText = nil } }
-        )) {
-            Button("حسناً", role: .cancel) { session.alertText = nil }
-        } message: { Text(session.alertText ?? "") }
-        .fullScreenCover(isPresented: $session.showPlayer, onDismiss: {
-            session.closePlayer()
-        }) {
+        // Use a single native iOS back button. No second manual "Back" chip.
+        .navigationBarBackButtonHidden(false)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(action: toggleFavorite) {
+                    Image(systemName: favorite ? "heart.fill" : "heart")
+                        .font(.system(size: 21, weight: .medium))
+                        .foregroundStyle(favorite ? AnilandarTheme.cyan : AnilandarTheme.text)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(settings.t(favorite ? "removeFavorite" : "addFavorite"))
+                .accessibilityIdentifier("favoriteToggle")
+            }
+        }
+        .overlay(alignment: .top) {
+            if showToast {
+                Text(toast)
+                    .font(.subheadline.bold())
+                    .foregroundStyle(AnilandarTheme.text)
+                    .padding(.horizontal, 20).padding(.vertical, 12)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.top, 12)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .alert(settings.t("errorTitle"), isPresented: $model.hasError) {
+            Button(settings.t("retry")) {
+                if let current = model.selected {
+                    Task { await model.select(current, route: route) }
+                } else { Task { await model.load(route) } }
+            }
+            Button(settings.t("close"), role: .cancel) {}
+        } message: { Text(settings.t("requestError")) }
+        .fullScreenCover(isPresented: $showPlayer, onDismiss: stopPlayback) {
             playerScreen
         }
-    }
-
-    private var detailHeader: some View {
-        HStack(spacing: 12) {
-            Button { dismiss() } label: {
-                Label("رجوع", systemImage: "chevron.right")
-                    .font(.subheadline.bold())
-                    .padding(11)
-                    .background(.ultraThinMaterial, in: Capsule())
-            }
-            Spacer()
-            Button {
-                favorites.toggle(route.anime, provider: route.provider)
-                showFavoriteToast = true
-            } label: {
-                Label(liked ? "فالمفضلة" : "أضف للمفضلة",
-                      systemImage: liked ? "heart.fill" : "heart")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(liked ? purple : .white)
-                    .padding(11)
-                    .background(.ultraThinMaterial, in: Capsule())
-            }
-            .accessibilityIdentifier("favoriteButton")
-        }
-        .padding(.horizontal, 18)
-        .padding(.top, 10)
-        .overlay(alignment: .bottom) {
-            if showFavoriteToast {
-                Text(liked ? "تزاد للمفضلة ❤️" : "تحيد من المفضلة")
-                    .font(.caption.bold())
-                    .padding(.horizontal, 15).padding(.vertical, 8)
-                    .background(.regularMaterial, in: Capsule())
-                    .offset(y: 42)
-                    .task {
-                        try? await Task.sleep(for: .seconds(2))
-                        showFavoriteToast = false
-                    }
-            }
+        .task(id: route.anime.id + "|" + route.provider) {
+            await model.load(route)
         }
     }
 
-    private var posterHeader: some View {
+    private var heroImage: some View {
         ZStack(alignment: .bottomLeading) {
-            LinearGradient(colors: [purple.opacity(0.32), dark], startPoint: .top, endPoint: .bottom)
-            if let poster = route.anime.poster {
-                AsyncImage(url: poster) { phase in
-                    switch phase {
-                    case .success(let image):
-                        image.resizable().scaledToFill()
-                            .frame(maxWidth: .infinity, maxHeight: 260)
-                            .clipped().opacity(0.65)
-                    default:
-                        Image(systemName: "sparkles.tv")
-                            .font(.system(size: 80))
-                            .foregroundStyle(purple.opacity(0.7))
-                    }
-                }
-            }
-            LinearGradient(colors: [.clear, dark.opacity(0.98)], startPoint: .center, endPoint: .bottom)
+            RemotePoster(anime: route.anime, aspect: .landscape)
+                .frame(height: 290)
+            LinearGradient(colors: [.clear, AnilandarTheme.background.opacity(0.48),
+                                    AnilandarTheme.background],
+                           startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 9) {
-                Text("ANILANDAR • \(route.provider.uppercased())")
-                    .font(.caption2.bold()).tracking(2).foregroundStyle(purple)
-                Text(route.anime.title)
-                    .font(.system(size: 29, weight: .black))
+                Text(route.provider.uppercased())
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .tracking(2)
+                    .foregroundStyle(AnilandarTheme.cyan)
+                Text(route.anime.displayTitle(for: settings.language))
+                    .font(.system(size: 29, weight: .heavy))
                     .lineLimit(3)
-                if let synopsis = route.anime.synopsis, !synopsis.isEmpty {
-                    Text(synopsis).font(.caption).foregroundStyle(muted).lineLimit(4)
+                    .multilineTextAlignment(.leading)
+                if let score = route.anime.score, !score.isEmpty, score != "N/A" {
+                    Label(score, systemImage: "star.fill")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(.yellow)
                 }
             }
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 17)
         }
-        .frame(height: 275)
-        .clipShape(RoundedRectangle(cornerRadius: 23))
-        .padding(.horizontal, 18)
+        .frame(height: 290)
+        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .padding(.horizontal, 17)
     }
 
-    private func streamOptions(_ episode: Episode) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if session.loadingStreams {
-                HStack { ProgressView(); Text("كنوجد روابط الحلقة...").font(.caption) }
-                    .padding(12)
-            } else if session.streams.isEmpty {
-                HStack {
-                    Text("الرابط ما توفرش، عاود المحاولة.")
-                        .font(.caption).foregroundStyle(muted)
-                    Spacer()
-                    Button("إعادة") { Task { await session.select(episode, route: route) } }
-                        .font(.caption.bold())
-                }
-            } else {
-                Text("اختار المشغل والجودة").font(.subheadline.bold()).foregroundStyle(purple)
-                ForEach(session.streams) { stream in
-                    HStack(spacing: 9) {
-                        Button { session.play(stream) } label: {
-                            Label("تشغيل \(stream.name)", systemImage: "play.fill")
-                                .frame(maxWidth: .infinity)
-                                .padding(12).foregroundStyle(.black)
-                                .background(purple, in: RoundedRectangle(cornerRadius: 12))
-                        }
-                        Button { openInVLC(stream) } label: {
-                            Text("VLC").padding(12)
-                                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+    private var emptyEpisodes: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "film.stack")
+                .font(.system(size: 42))
+                .foregroundStyle(AnilandarTheme.muted)
+            Text(settings.t("noEpisodes"))
+                .font(.subheadline)
+                .foregroundStyle(AnilandarTheme.muted)
+                .multilineTextAlignment(.center)
+            Button(settings.t("retry")) { Task { await model.load(route) } }
+                .buttonStyle(.borderedProminent)
+        }
+        .frame(maxWidth: .infinity, minHeight: 170)
+    }
+
+    private func episodeCard(_ episode: Episode) -> some View {
+        let active = model.selected?.id == episode.id
+        return VStack(spacing: 0) {
+            Button {
+                Task { await model.select(episode, route: route) }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "play.square.stack.fill")
+                        .font(.system(size: 27, weight: .regular))
+                        .foregroundStyle(AnilandarTheme.cyan)
+                        .frame(width: 40, height: 42)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("\(settings.t("episode")) \(episode.display_num)")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.white)
+                        if let name = episode.title, !name.isEmpty {
+                            Text(name)
+                                .font(.caption)
+                                .foregroundStyle(AnilandarTheme.muted)
+                                .lineLimit(1)
                         }
                     }
-                    .font(.subheadline.bold())
+                    Spacer()
+                    Image(systemName: active ? "chevron.up" : "chevron.down")
+                        .font(.caption.bold())
+                        .foregroundStyle(AnilandarTheme.muted)
                 }
-                Text("إلا ما خدمش فيديو، استعمل «نسخ الرابط» وجرّبو مباشرة فـ VLC.")
-                    .font(.caption).foregroundStyle(muted)
-                Button {
-                    UIPasteboard.general.string = session.streams.first?.playableURL
-                    session.alertText = "تنسخ رابط الفيديو. دخل لـ VLC → Network → Open Network Stream، ولسقو."
-                } label: {
-                    Label("نسخ رابط الفيديو للتجربة", systemImage: "doc.on.doc")
-                        .font(.caption)
-                }
+                .padding(13)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+
+            if active {
+                VStack(alignment: .leading, spacing: 12) {
+                    if model.loadingStreams {
+                        ProgressView(settings.t("loading")).frame(maxWidth: .infinity)
+                            .padding(.vertical, 15)
+                    } else if model.streams.isEmpty {
+                        Text(settings.t("noStreams"))
+                            .font(.caption)
+                            .foregroundStyle(AnilandarTheme.muted)
+                        Button(settings.t("retry")) {
+                            Task { await model.select(episode, route: route) }
+                        }
+                        .font(.caption.bold())
+                    } else {
+                        Text(settings.t("quality")).font(.subheadline.bold())
+                            .foregroundStyle(AnilandarTheme.cyan)
+                        ForEach(model.streams) { link in
+                            VStack(spacing: 9) {
+                                Button {
+                                    play(link)
+                                } label: {
+                                    Label("\(settings.t("playInternal")) • \(link.name)",
+                                          systemImage: "play.fill")
+                                        .font(.subheadline.bold())
+                                        .frame(maxWidth: .infinity)
+                                        .padding(13)
+                                        .background(AnilandarTheme.cyan,
+                                                    in: RoundedRectangle(cornerRadius: 13))
+                                        .foregroundStyle(AnilandarTheme.background)
+                                }
+                                HStack(spacing: 8) {
+                                    Button { openVLC(link) } label: {
+                                        Label(settings.t("openVLC"), systemImage: "play.rectangle")
+                                    }
+                                    Button { copy(link) } label: {
+                                        Label(settings.t("copyLink"), systemImage: "link")
+                                    }
+                                }
+                                .font(.caption.bold())
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                        Text(settings.t("playbackTip"))
+                            .font(.caption2)
+                            .foregroundStyle(AnilandarTheme.muted)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 16)
+            }
+        }
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18)
+                .stroke(active ? AnilandarTheme.cyan.opacity(0.55) : AnilandarTheme.border)
         }
     }
 
-    private func openInVLC(_ stream: Stream) {
+    private func toggleFavorite() {
+        let added = favorites.toggle(route.anime, provider: route.provider)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        toast = settings.t(added ? "added" : "removed")
+        withAnimation(.spring(response: 0.2)) { showToast = true }
+        Task {
+            try? await Task.sleep(for: .seconds(1.8))
+            withAnimation { showToast = false }
+        }
+    }
+
+    private func copy(_ stream: Stream) {
+        UIPasteboard.general.string = stream.playableURL
+        toast = settings.t("copied")
+        withAnimation { showToast = true }
+        Task {
+            try? await Task.sleep(for: .seconds(1.6))
+            withAnimation { showToast = false }
+        }
+    }
+
+    private func openVLC(_ stream: Stream) {
         var components = URLComponents()
         components.scheme = "vlc-x-callback"
         components.host = "x-callback-url"
         components.path = "/stream"
-        components.queryItems = [.init(name: "url", value: stream.playableURL)]
-        guard let deepLink = components.url else {
-            session.alertText = "فشل إنشاء رابط VLC."
+        components.queryItems = [URLQueryItem(name: "url", value: stream.playableURL)]
+        guard let url = components.url else {
+            copy(stream)
             return
         }
-        openURL(deepLink) { opened in
-            if !opened {
-                session.alertText = "خاص VLC for Mobile يكون مثبت. تقدر تنسخ رابط الفيديو وتلصقو فـ VLC."
+        openURL(url) { accepted in
+            if !accepted { copy(stream) }
+        }
+    }
+
+    private func play(_ stream: Stream) {
+        guard let url = URL(string: stream.playableURL),
+              ["https", "http"].contains(url.scheme?.lowercased() ?? "") else {
+            copy(stream)
+            return
+        }
+        stopPlayback()
+        playingStream = stream
+        let item = AVPlayerItem(url: url)
+        player = AVPlayer(playerItem: item)
+        playerNote = ""
+        showPlayer = true
+        // Explicit stalled-state feedback instead of a permanently black player.
+        Task {
+            try? await Task.sleep(for: .seconds(18))
+            guard showPlayer else { return }
+            if item.status == .failed || player?.timeControlStatus == .waitingToPlayAtSpecifiedRate {
+                playerNote = settings.t("playbackTip")
             }
         }
+    }
+
+    private func stopPlayback() {
+        player?.pause()
+        player = nil
+        playingStream = nil
+        playerNote = ""
     }
 
     private var playerScreen: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            VStack(spacing: 14) {
+            VStack(spacing: 15) {
                 HStack {
-                    Button { session.showPlayer = false } label: {
-                        Label("إغلاق", systemImage: "xmark.circle")
+                    Button {
+                        showPlayer = false
+                    } label: {
+                        Label(settings.t("close"), systemImage: "xmark.circle.fill")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.white)
                     }
                     Spacer()
+                    if let stream = playingStream {
+                        Button {
+                            copy(stream)
+                        } label: {
+                            Image(systemName: "link").foregroundStyle(AnilandarTheme.cyan)
+                                .frame(width: 44, height: 44)
+                        }
+                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
-                if let player = session.player {
+                if let player {
                     VideoPlayer(player: player)
                         .onAppear { player.play() }
                         .onDisappear { player.pause() }
-                } else { ProgressView() }
-                if let note = session.playerNote {
-                    Text(note).font(.callout)
-                        .foregroundStyle(.yellow)
-                        .multilineTextAlignment(.center)
                 } else {
-                    Text("إلا الفيديو وقف، رجع وجرب VLC أو مصدر آخر.")
-                        .font(.caption).foregroundStyle(.gray)
+                    ProgressView()
+                }
+                if !playerNote.isEmpty {
+                    Text(playerNote)
+                        .font(.caption)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(AnilandarTheme.cyan)
+                        .padding(.horizontal, 25)
                 }
             }
-            .padding(.bottom, 30)
+            .padding(.bottom, 28)
         }
         .preferredColorScheme(.dark)
     }
