@@ -13,6 +13,7 @@ settings:
     CODE_SIGN_STYLE: Automatic
     PRODUCT_BUNDLE_IDENTIFIER: com.anianime.arabic
     ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 targets:
   AniArabic:
     type: application
@@ -20,4 +21,4 @@ targets:
     sources: [AniArabic]
     settings:
       base:
-        INFOPLIST_KEY_CFBundleDisplayName: Ani Arabic
+        INFOPLIST_KEY_CFBundleDisplayName: Anilandar
