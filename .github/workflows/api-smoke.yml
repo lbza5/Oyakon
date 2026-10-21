@@ -37,6 +37,10 @@ jobs:
           status,found=get('/search',{'provider':'hianime','q':'naruto'})
           print('search:',status,'items:',len(found) if isinstance(found,list) else str(found)[:150],flush=True)
           if not isinstance(found,list) or not found: exit(1)
+          status,browsed=get('/browse',{'provider':'hianime','genre':'action','limit':'6'})
+          print('Action genre:',status,'items:',len(browsed) if isinstance(browsed,list) else str(browsed)[:150],flush=True)
+          if status!=200 or not isinstance(browsed,list) or not browsed:
+              exit(4)
           anime=next((it for it in found if it.get('title_en','').lower()=='naruto'),found[0])
           status,episodes=get('/episodes',{'provider':'hianime','id':anime['id']})
           print('episodes:',status,'count:',len(episodes) if isinstance(episodes,list) else str(episodes)[:150],flush=True)
