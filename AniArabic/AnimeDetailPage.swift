@@ -72,22 +72,22 @@ struct AnimeDetailView: View {
                     if let synopsis = route.anime.synopsis, !synopsis.isEmpty {
                         Text(synopsis)
                             .font(.subheadline)
-                            .foregroundStyle(AnilandarTheme.muted)
+                            .foregroundStyle(OyakonTheme.muted)
                             .lineLimit(5)
                     }
                     HStack(spacing: 8) {
                         Image(systemName: "play.rectangle.on.rectangle.fill")
-                            .foregroundStyle(AnilandarTheme.cyan)
+                            .foregroundStyle(OyakonTheme.cyan)
                         Text(settings.t("episodes"))
                             .font(.title2.bold())
                         Spacer()
                         if !model.loadingEpisodes {
                             Text("\(model.episodes.count)")
                                 .font(.caption.bold())
-                                .foregroundStyle(AnilandarTheme.muted)
+                                .foregroundStyle(OyakonTheme.muted)
                         }
                     }
-                    .foregroundStyle(AnilandarTheme.text)
+                    .foregroundStyle(OyakonTheme.text)
 
                     if model.loadingEpisodes {
                         ProgressView(settings.t("loadingEpisodes"))
@@ -107,8 +107,8 @@ struct AnimeDetailView: View {
             .padding(.bottom, 35)
         }
         .scrollIndicators(.hidden)
-        .background(AnilandarTheme.backgroundGradient.ignoresSafeArea())
-        .foregroundStyle(AnilandarTheme.text)
+        .background(OyakonBackdrop())
+        .foregroundStyle(OyakonTheme.text)
         .navigationTitle(route.anime.displayTitle(for: settings.language))
         .navigationBarTitleDisplayMode(.inline)
         // Use a single native iOS back button. No second manual "Back" chip.
@@ -119,7 +119,7 @@ struct AnimeDetailView: View {
                 Button(action: toggleFavorite) {
                     Image(systemName: favorite ? "heart.fill" : "heart")
                         .font(.system(size: 21, weight: .medium))
-                        .foregroundStyle(favorite ? AnilandarTheme.cyan : AnilandarTheme.text)
+                        .foregroundStyle(favorite ? OyakonTheme.cyan : OyakonTheme.text)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -131,7 +131,7 @@ struct AnimeDetailView: View {
             if showToast {
                 Text(toast)
                     .font(.subheadline.bold())
-                    .foregroundStyle(AnilandarTheme.text)
+                    .foregroundStyle(OyakonTheme.text)
                     .padding(.horizontal, 20).padding(.vertical, 12)
                     .background(.regularMaterial, in: Capsule())
                     .padding(.top, 12)
@@ -158,14 +158,14 @@ struct AnimeDetailView: View {
         ZStack(alignment: .bottomLeading) {
             RemotePoster(anime: route.anime, aspect: .landscape)
                 .frame(height: 290)
-            LinearGradient(colors: [.clear, AnilandarTheme.background.opacity(0.48),
-                                    AnilandarTheme.background],
+            LinearGradient(colors: [.clear, OyakonTheme.background.opacity(0.48),
+                                    OyakonTheme.background],
                            startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 9) {
                 Text(route.provider.uppercased())
                     .font(.system(size: 11, weight: .bold, design: .rounded))
                     .tracking(2)
-                    .foregroundStyle(AnilandarTheme.cyan)
+                    .foregroundStyle(OyakonTheme.cyan)
                 Text(route.anime.displayTitle(for: settings.language))
                     .font(.system(size: 29, weight: .heavy))
                     .lineLimit(3)
@@ -188,10 +188,10 @@ struct AnimeDetailView: View {
         VStack(spacing: 12) {
             Image(systemName: "film.stack")
                 .font(.system(size: 42))
-                .foregroundStyle(AnilandarTheme.muted)
+                .foregroundStyle(OyakonTheme.muted)
             Text(settings.t("noEpisodes"))
                 .font(.subheadline)
-                .foregroundStyle(AnilandarTheme.muted)
+                .foregroundStyle(OyakonTheme.muted)
                 .multilineTextAlignment(.center)
             Button(settings.t("retry")) { Task { await model.load(route) } }
                 .buttonStyle(.borderedProminent)
@@ -208,7 +208,7 @@ struct AnimeDetailView: View {
                 HStack(spacing: 12) {
                     Image(systemName: "play.square.stack.fill")
                         .font(.system(size: 27, weight: .regular))
-                        .foregroundStyle(AnilandarTheme.cyan)
+                        .foregroundStyle(OyakonTheme.cyan)
                         .frame(width: 40, height: 42)
                     VStack(alignment: .leading, spacing: 5) {
                         Text("\(settings.t("episode")) \(episode.display_num)")
@@ -217,14 +217,14 @@ struct AnimeDetailView: View {
                         if let name = episode.title, !name.isEmpty {
                             Text(name)
                                 .font(.caption)
-                                .foregroundStyle(AnilandarTheme.muted)
+                                .foregroundStyle(OyakonTheme.muted)
                                 .lineLimit(1)
                         }
                     }
                     Spacer()
                     Image(systemName: active ? "chevron.up" : "chevron.down")
                         .font(.caption.bold())
-                        .foregroundStyle(AnilandarTheme.muted)
+                        .foregroundStyle(OyakonTheme.muted)
                 }
                 .padding(13)
                 .contentShape(Rectangle())
@@ -239,14 +239,14 @@ struct AnimeDetailView: View {
                     } else if model.streams.isEmpty {
                         Text(settings.t("noStreams"))
                             .font(.caption)
-                            .foregroundStyle(AnilandarTheme.muted)
+                            .foregroundStyle(OyakonTheme.muted)
                         Button(settings.t("retry")) {
                             Task { await model.select(episode, route: route) }
                         }
                         .font(.caption.bold())
                     } else {
                         Text(settings.t("quality")).font(.subheadline.bold())
-                            .foregroundStyle(AnilandarTheme.cyan)
+                            .foregroundStyle(OyakonTheme.cyan)
                         ForEach(model.streams) { link in
                             VStack(spacing: 9) {
                                 Button {
@@ -257,9 +257,9 @@ struct AnimeDetailView: View {
                                         .font(.subheadline.bold())
                                         .frame(maxWidth: .infinity)
                                         .padding(13)
-                                        .background(AnilandarTheme.cyan,
+                                        .background(OyakonTheme.cyan,
                                                     in: RoundedRectangle(cornerRadius: 13))
-                                        .foregroundStyle(AnilandarTheme.background)
+                                        .foregroundStyle(OyakonTheme.background)
                                 }
                                 HStack(spacing: 8) {
                                     Button { openVLC(link) } label: {
@@ -275,7 +275,7 @@ struct AnimeDetailView: View {
                         }
                         Text(settings.t("playbackTip"))
                             .font(.caption2)
-                            .foregroundStyle(AnilandarTheme.muted)
+                            .foregroundStyle(OyakonTheme.muted)
                     }
                 }
                 .padding(.horizontal, 14)
@@ -285,7 +285,7 @@ struct AnimeDetailView: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
         .overlay {
             RoundedRectangle(cornerRadius: 18)
-                .stroke(active ? AnilandarTheme.cyan.opacity(0.55) : AnilandarTheme.border)
+                .stroke(active ? OyakonTheme.cyan.opacity(0.55) : OyakonTheme.border)
         }
     }
 
@@ -371,7 +371,7 @@ struct AnimeDetailView: View {
                         Button {
                             copy(stream)
                         } label: {
-                            Image(systemName: "link").foregroundStyle(AnilandarTheme.cyan)
+                            Image(systemName: "link").foregroundStyle(OyakonTheme.cyan)
                                 .frame(width: 44, height: 44)
                         }
                     }
@@ -389,7 +389,7 @@ struct AnimeDetailView: View {
                     Text(playerNote)
                         .font(.caption)
                         .multilineTextAlignment(.center)
-                        .foregroundStyle(AnilandarTheme.cyan)
+                        .foregroundStyle(OyakonTheme.cyan)
                         .padding(.horizontal, 25)
                 }
             }
