@@ -40,7 +40,9 @@ struct Stream: Codable, Identifiable, Hashable {
     let name: String
     let url: String
     let headers: [String: String]?
+    let playback_url: String?
     var id: String { url }
+    var playableURL: String { playback_url ?? url }
 }
 
 private struct APIMessage: Decodable { let detail: String? }
@@ -168,7 +170,7 @@ private enum ServiceError: LocalizedError {
     }
 
     func play(_ stream: Stream) {
-        guard let url = URL(string: stream.url),
+        guard let url = URL(string: stream.playableURL),
               ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
             error = "رابط الفيديو غير صالح."
             return
@@ -179,7 +181,7 @@ private enum ServiceError: LocalizedError {
         // HTTPHeaderFieldsKey is unsupported by Apple's public API; use only for
         // this sideloaded build, and fall back to VLC if the provider still rejects it.
         let item: AVPlayerItem
-        if let headers = stream.headers, !headers.isEmpty {
+        if stream.playback_url == nil, let headers = stream.headers, !headers.isEmpty {
             let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
             item = AVPlayerItem(asset: asset)
         } else {
@@ -282,7 +284,7 @@ struct ContentView: View {
         parts.scheme = "vlc-x-callback"
         parts.host = "x-callback-url"
         parts.path = "/stream"
-        parts.queryItems = [URLQueryItem(name: "url", value: stream.url)]
+        parts.queryItems = [URLQueryItem(name: "url", value: stream.playableURL)]
         guard let url = parts.url else {
             store.error = "ما قدرناش نوجد رابط VLC."
             return
