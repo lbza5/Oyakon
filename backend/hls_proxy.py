@@ -84,6 +84,19 @@ def _decode(token: str) -> tuple[str, dict, int]:
         raise HTTPException(403, "رابط التشغيل غير صالح.") from exc
 
 
+def _public_route(url: str) -> str:
+    path = urlsplit(url).path.lower()
+    if path.endswith(".m3u8"):
+        return "/hls/playlist.m3u8"
+    if path.endswith(".ts"):
+        return "/hls/segment.ts"
+    if path.endswith(".m4s"):
+        return "/hls/segment.m4s"
+    if path.endswith(".mp4"):
+        return "/hls/fragment.mp4"
+    return "/hls/resource.bin"
+
+
 def playback_url(source_url: str, headers: dict) -> str | None:
     """Mint a playable URL. Source must be public HTTPS HLS."""
     if not _valid_public_url(source_url):
@@ -91,7 +104,7 @@ def playback_url(source_url: str, headers: dict) -> str | None:
     token = _encode(source_url, headers, int(time.time()) + _EXPIRES_IN)
     # This service is intentionally configured for one known HTTPS origin.
     origin = os.getenv("PUBLIC_API_ORIGIN", "https://ani-arabic-api.onrender.com").rstrip("/")
-    return origin + "/hls?token=" + token
+    return origin + _public_route(source_url) + "?token=" + token
 
 
 def _signed_child(uri: str, parent: str, headers: dict, expires_at: int) -> str:
@@ -100,7 +113,7 @@ def _signed_child(uri: str, parent: str, headers: dict, expires_at: int) -> str:
         raise HTTPException(502, "المصدر رجّع رابط ملف غير مسموح به.")
     token = _encode(child, headers, expires_at)
     origin = os.getenv("PUBLIC_API_ORIGIN", "https://ani-arabic-api.onrender.com").rstrip("/")
-    return origin + "/hls?token=" + token
+    return origin + _public_route(child) + "?token=" + token
 
 
 def _rewrite_m3u8(text: str, parent: str, headers: dict, expires_at: int) -> str:
@@ -120,7 +133,8 @@ def _rewrite_m3u8(text: str, parent: str, headers: dict, expires_at: int) -> str
 
 
 @router.get("/hls")
-async def hls_proxy(token: str, request: Request):
+@router.get("/hls/{filename}")
+async def hls_proxy(token: str, request: Request, filename: str = ""):
     url, headers, expires_at = _decode(token)
     range_header = request.headers.get("range")
     if range_header and len(range_header) < 128:
