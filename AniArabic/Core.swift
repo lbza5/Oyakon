@@ -132,15 +132,21 @@ final class AnimeCatalog: ObservableObject {
     @Published var selectedGenre = "action"
     @Published var searchQuery = ""
     private let api = AnimeAPI()
+    private var discoveryGeneration = 0
     private var searchGeneration = 0
     private var genreGeneration = 0
 
     func refresh(provider: String) async {
+        discoveryGeneration += 1
+        let generation = discoveryGeneration
         discovering = true
-        defer { discovering = false }
+        defer { if generation == discoveryGeneration { discovering = false } }
         do {
-            featured = try await api.featured(provider: provider)
+            let items = try await api.featured(provider: provider)
+            guard generation == discoveryGeneration else { return }
+            featured = items
         } catch {
+            guard generation == discoveryGeneration else { return }
             featured = []
             // Keep search accessible even if home endpoint is unavailable.
         }
@@ -148,8 +154,9 @@ final class AnimeCatalog: ObservableObject {
 
     func search(provider: String) async {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { results = []; return }
         searchGeneration += 1
+        guard !q.isEmpty else { results = []; searching = false; return }
+        results = []
         let generation = searchGeneration
         searching = true
         defer { if generation == searchGeneration { searching = false } }
@@ -187,6 +194,9 @@ final class AnimeCatalog: ObservableObject {
         categoryResults = []
         searchGeneration += 1
         genreGeneration += 1
+        searching = false
+        loadingCategory = false
+        error = nil
         await refresh(provider: provider)
     }
 }

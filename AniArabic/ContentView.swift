@@ -11,9 +11,6 @@ struct ContentView: View {
 
     @State private var section: RootSection = .home
     @State private var path: [AnimeRoute] = []
-    @State private var menuIsOpen = false
-    @State private var showingAbout = false
-    @State private var showingSupport = false
     @State private var showingSettings = false
 
     private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
@@ -45,21 +42,10 @@ struct ContentView: View {
                     .scrollDismissesKeyboard(.interactively)
 
                     bottomBar
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 6)
+                        .padding(.horizontal, 38)
+                        .padding(.bottom, 8)
                 }
 
-                if menuIsOpen {
-                    Color.black.opacity(0.62)
-                        .ignoresSafeArea()
-                        .onTapGesture { withAnimation(.easeInOut(duration: 0.26)) { menuIsOpen = false } }
-                        .transition(.opacity)
-                        .zIndex(2)
-
-                    drawer
-                        .transition(.move(edge: .leading).combined(with: .opacity))
-                        .zIndex(3)
-                }
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: AnimeRoute.self) { selected in
@@ -71,8 +57,6 @@ struct ContentView: View {
         .environment(\.layoutDirection, settings.language.direction)
         .tint(OyakonTheme.cyan)
         .preferredColorScheme(.dark)
-        .sheet(isPresented: $showingAbout) { AboutScreen() }
-        .sheet(isPresented: $showingSupport) { SupportScreen() }
         .sheet(isPresented: $showingSettings) { SettingsScreen() }
         .task { await catalog.refresh(provider: settings.provider) }
         .onChange(of: settings.provider) { _, value in
@@ -89,136 +73,48 @@ struct ContentView: View {
         } message: { Text(settings.t("requestError")) }
     }
 
-    // MARK: - Header, navigation, hamburger
+    // MARK: - Native navigation
     private var header: some View {
-        HStack(spacing: 13) {
-            Button {
-                withAnimation(.spring(response: 0.33, dampingFraction: 0.86)) { menuIsOpen.toggle() }
-            } label: {
-                Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 20, weight: .semibold))
-                    .frame(width: 44, height: 44)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 15))
-            }
-            .accessibilityLabel(settings.t("settings"))
-            .accessibilityIdentifier("menuButton")
-
-            Image("BrandMark")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 43, height: 43)
+        HStack(spacing: 12) {
+            Image("BrandMark").resizable().scaledToFit()
+                .frame(width: 42, height: 42)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
-            VStack(alignment: .leading, spacing: 2) {
-                Text("OYAKON")
-                    .font(.system(size: 21, weight: .bold, design: .rounded))
-                    .foregroundStyle(OyakonTheme.text)
-                Text(settings.t("tagline"))
-                    .font(.system(size: 10.5))
-                    .lineLimit(1)
-                    .foregroundStyle(OyakonTheme.muted)
-            }
-            Spacer(minLength: 4)
+            Text("OYAKON")
+                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .tracking(-0.5)
+            Spacer(minLength: 0)
             Menu {
-                ForEach([
-                    ("hianime", "HiAnime"), ("anime3rb", "Anime3rb"),
-                    ("anime_slayer", "AnimeSlayer"), ("animeify", "Animeify")
-                ], id: \.0) { value in
-                    Button {
-                        settings.provider = value.0
-                    } label: {
-                        if value.0 == settings.provider {
-                            Label(value.1, systemImage: "checkmark")
-                        } else { Text(value.1) }
+                Picker(settings.t("provider"), selection: $settings.provider) {
+                    ForEach(AppSource.allCases) { source in
+                        Text(source.title).tag(source.rawValue)
                     }
                 }
             } label: {
-                Image(systemName: "server.rack")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(width: 42, height: 42)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 14))
+                Image(systemName: "dot.radiowaves.left.and.right")
+                    .font(.system(size: 19, weight: .medium))
+                    .frame(width: 46, height: 46)
+                    .glassEffect(.regular.interactive(), in: .circle)
             }
             .accessibilityLabel(settings.t("changeSource"))
+            .accessibilityValue(settings.providerName)
+            .accessibilityIdentifier("sourceButton")
+            Button { showingSettings = true } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 20, weight: .medium))
+                    .frame(width: 46, height: 46)
+                    .glassEffect(.regular.interactive(), in: .circle)
+            }
+            .accessibilityLabel(settings.t("settings"))
+            .accessibilityIdentifier("settingsButton")
         }
         .foregroundStyle(OyakonTheme.text)
     }
 
     private func changeSection(_ next: RootSection) {
         section = next
-        menuIsOpen = false
         if next == .categories {
             Task { await catalog.chooseGenre(catalog.selectedGenre, provider: settings.provider) }
         }
-    }
-
-    private var drawer: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Image("BrandMark").resizable().scaledToFit()
-                    .frame(width: 58, height: 58)
-                    .clipShape(RoundedRectangle(cornerRadius: 15))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("OYAKON").font(.title2.bold())
-                    Text(settings.t("tagline")).font(.caption).foregroundStyle(OyakonTheme.muted)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.bottom, 20)
-            drawerButton("home", icon: "house.fill") { changeSection(.home) }
-            drawerButton("search", icon: "magnifyingglass") { changeSection(.search) }
-            drawerButton("categories", icon: "square.grid.2x2.fill") { changeSection(.categories) }
-            drawerButton("favorites", icon: "heart.fill") { changeSection(.favorites) }
-            Rectangle().fill(OyakonTheme.border).frame(height: 1).padding(.vertical, 13)
-            drawerButton("settings", icon: "slider.horizontal.3") {
-                menuIsOpen = false; showingSettings = true
-            }
-            drawerButton("about", icon: "info.circle.fill") {
-                menuIsOpen = false; showingAbout = true
-            }
-            drawerButton("donate", icon: "gift.fill") {
-                menuIsOpen = false; showingSupport = true
-            }
-            Spacer()
-            HStack {
-                Image(systemName: "sparkle")
-                Text("OYAKON")
-                    .tracking(2)
-            }
-            .font(.caption2.bold())
-            .foregroundStyle(OyakonTheme.muted)
-        }
-        .padding(.horizontal, 22)
-        .padding(.top, 24)
-        .padding(.bottom, 28)
-        .frame(width: 305)
-        .frame(maxHeight: .infinity)
-        .background(.regularMaterial, in: UnevenRoundedRectangle(
-            topLeadingRadius: 0, bottomLeadingRadius: 0,
-            bottomTrailingRadius: 27, topTrailingRadius: 27
-        ))
-        .overlay(alignment: .trailing) {
-            Rectangle()
-                .fill(LinearGradient(colors: [.white.opacity(0.30), OyakonTheme.violet.opacity(0.06)],
-                                     startPoint: .top, endPoint: .bottom))
-                .frame(width: 1)
-        }
-    }
-
-    private func drawerButton(_ key: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 14) {
-                Image(systemName: icon)
-                    .frame(width: 26)
-                    .foregroundStyle(OyakonTheme.cyan)
-                Text(settings.t(key))
-                    .font(.system(size: 16, weight: .medium))
-                Spacer()
-            }
-            .foregroundStyle(OyakonTheme.text)
-            .padding(.vertical, 14)
-            .padding(.horizontal, 10)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 
     private var bottomBar: some View {
@@ -229,7 +125,7 @@ struct ContentView: View {
             tab(.favorites, "favorites", icon: "heart.fill")
         }
         .padding(7)
-        .glassEffect(.regular, in: .rect(cornerRadius: 29))
+        .glassEffect(.regular, in: .capsule)
         .overlay(RoundedRectangle(cornerRadius: 29).stroke(.white.opacity(0.23), lineWidth: 0.8))
         .shadow(color: .black.opacity(0.30), radius: 23, y: 8)
     }
@@ -239,23 +135,15 @@ struct ContentView: View {
         return Button {
             withAnimation(.easeInOut(duration: 0.19)) { changeSection(value) }
         } label: {
-            VStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 19, weight: .semibold))
-                Text(settings.t(key)).font(.system(size: 10, weight: .medium)).lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(active ? OyakonTheme.text : OyakonTheme.muted)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 11)
-            .background(active ? Color.white.opacity(0.18) : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 21))
-            .overlay {
-                if active {
-                    RoundedRectangle(cornerRadius: 21)
-                        .stroke(OyakonTheme.cyan.opacity(0.5), lineWidth: 1)
-                }
-            }
+            Image(systemName: icon)
+                .font(.system(size: 21, weight: .semibold))
+                .foregroundStyle(active ? OyakonTheme.text : OyakonTheme.muted)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .background(active ? Color.white.opacity(0.16) : .clear, in: Capsule())
         }
+        .accessibilityLabel(settings.t(key))
+        .accessibilityAddTraits(active ? [.isSelected] : [])
+        .accessibilityIdentifier("tab-\(key)")
         .buttonStyle(.plain)
     }
 

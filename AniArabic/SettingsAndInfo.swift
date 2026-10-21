@@ -2,6 +2,8 @@ import SwiftUI
 
 struct SettingsScreen: View {
     @EnvironmentObject private var settings: AppSettings
+    @State private var showingAbout = false
+    @State private var showingSupport = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -22,31 +24,15 @@ struct SettingsScreen: View {
                         }
                         settingsGroup(
                             title: settings.t("provider"),
-                            icon: "server.rack",
+                            icon: "dot.radiowaves.left.and.right",
                             subtitle: settings.t("browseSources")
                         ) {
-                            VStack(spacing: 10) {
-                                ForEach([
-                                    ("hianime", "HiAnime"), ("anime3rb", "Anime3rb"),
-                                    ("anime_slayer", "AnimeSlayer"), ("animeify", "Animeify")
-                                ], id: \.0) { source in
-                                    Button {
-                                        settings.provider = source.0
-                                    } label: {
-                                        HStack {
-                                            Text(source.1)
-                                            Spacer()
-                                            if settings.provider == source.0 {
-                                                Image(systemName: "checkmark.circle.fill")
-                                                    .foregroundStyle(OyakonTheme.cyan)
-                                            }
-                                        }
-                                        .padding(13)
-                                        .glassEffect(.regular, in: .rect(cornerRadius: 13))
-                                    }
-                                    .buttonStyle(.plain)
+                            Picker(settings.t("provider"), selection: $settings.provider) {
+                                ForEach(AppSource.allCases) { source in
+                                    Text(source.title).tag(source.rawValue)
                                 }
                             }
+                            .pickerStyle(.menu)
                         }
 
                         settingsGroup(title: settings.t("appearance"),
@@ -63,6 +49,16 @@ struct SettingsScreen: View {
                             .padding(13)
                             .glassEffect(.regular, in: .rect(cornerRadius: 13))
                         }
+                        Button { showingAbout = true } label: {
+                            Label(settings.t("about"), systemImage: "info.circle")
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+                        }
+                        .buttonStyle(.glass)
+                        Button { showingSupport = true } label: {
+                            Label(settings.t("donate"), systemImage: "heart.circle")
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+                        }
+                        .buttonStyle(.glass)
                     }
                     .padding(18)
                     .padding(.bottom, 30)
@@ -80,6 +76,8 @@ struct SettingsScreen: View {
         .environment(\.layoutDirection, settings.language.direction)
         .preferredColorScheme(.dark)
         .presentationDragIndicator(.visible)
+        .sheet(isPresented: $showingAbout) { AboutScreen() }
+        .sheet(isPresented: $showingSupport) { SupportScreen() }
     }
 
     private func languageButton(_ language: AppLanguage) -> some View {
@@ -156,7 +154,7 @@ struct AboutScreen: View {
                                    Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.9.0")
                         versionRow(settings.t("build"),
                                    Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "9")
-                        versionRow(settings.t("appearance"), "Obsidian / Pearl Glass")
+                        versionRow(settings.t("developer"), "Joseph Fiki")
                         Text(settings.t("thirdParty"))
                             .font(.caption)
                             .foregroundStyle(OyakonTheme.muted)
@@ -197,7 +195,7 @@ struct SupportScreen: View {
 
     // Configure this only after the developer provides their *public* creator URL.
     // Do not guess a donation username or collect payment data in-app.
-    private let officialSupportURL: URL? = nil
+    private var officialSupportURL: URL? { SupportConfiguration.url }
 
     var body: some View {
         NavigationStack {

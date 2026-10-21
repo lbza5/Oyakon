@@ -3,11 +3,11 @@ import Combine
 
 enum OyakonTheme {
     // Pearl / Obsidian / Lilac: a neutral transparent-glass visual system.
-    static let background = Color(red: 0.045, green: 0.038, blue: 0.068)
-    static let surface = Color(red: 0.090, green: 0.077, blue: 0.135)
+    static let background = Color(red: 0.043, green: 0.043, blue: 0.063)
+    static let surface = Color(red: 0.078, green: 0.078, blue: 0.106)
     static let raised = Color(red: 0.145, green: 0.129, blue: 0.213)
     static let cyan = Color(red: 0.80, green: 0.70, blue: 1.00) // Legacy semantic accent identifier.
-    static let violet = Color(red: 0.96, green: 0.71, blue: 0.91)
+    static let violet = Color(red: 0.64, green: 0.70, blue: 0.94)
     static let text = Color(red: 0.98, green: 0.97, blue: 1.00)
     static let muted = Color(red: 0.75, green: 0.73, blue: 0.81)
     static let border = Color.white.opacity(0.19)
@@ -17,9 +17,9 @@ enum OyakonTheme {
     )
     static let backgroundGradient = LinearGradient(
         stops: [
-            .init(color: Color(red: 0.12, green: 0.09, blue: 0.19), location: 0.00),
+            .init(color: Color(red: 0.075, green: 0.075, blue: 0.11), location: 0.00),
             .init(color: background, location: 0.48),
-            .init(color: Color(red: 0.06, green: 0.049, blue: 0.09), location: 1.00)
+            .init(color: Color(red: 0.043, green: 0.043, blue: 0.063), location: 1.00)
         ],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
@@ -30,11 +30,11 @@ struct OyakonBackdrop: View {
         ZStack {
             OyakonTheme.backgroundGradient
             RadialGradient(
-                colors: [OyakonTheme.cyan.opacity(0.20), .clear],
+                colors: [OyakonTheme.cyan.opacity(0.07), .clear],
                 center: .topTrailing, startRadius: 12, endRadius: 420
             )
             RadialGradient(
-                colors: [OyakonTheme.violet.opacity(0.14), .clear],
+                colors: [OyakonTheme.violet.opacity(0.04), .clear],
                 center: .bottomLeading, startRadius: 10, endRadius: 440
             )
         }.ignoresSafeArea()
@@ -155,7 +155,7 @@ enum LocalizedCopy {
         "horror": ("رعب", "Horror"),
         "noStreams": ("لم يعثر المصدر على روابط تشغيل.", "No streaming links returned by this source."),
         "serviceStatus": ("حالة الخدمة", "Service status"),
-        "developer": ("من تطوير فريق OYAKON", "Built for OYAKON"),
+        "developer": ("المطوّر", "Developer"),
         "continue": ("متابعة", "Continue"),
     ]
 
@@ -182,4 +182,27 @@ struct Genre: Identifiable, Hashable {
         .init(id:"sports", icon:"figure.run", tint:Color(red: 0.68, green: 0.98, blue: 0.70)),
         .init(id:"horror", icon:"flame.fill", tint:Color(red: 1, green: 0.62, blue: 0.52))
     ]
+}
+
+enum AppSource: String, CaseIterable, Identifiable {
+    case hianime, anime3rb, anime_slayer, animeify
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .hianime: return "HiAnime"
+        case .anime3rb: return "Anime3rb"
+        case .anime_slayer: return "AnimeSlayer"
+        case .animeify: return "Animeify"
+        }
+    }
+}
+
+enum SupportConfiguration {
+    // Set OYAKON_KOFI_URL in project.yml to the developer's verified public Ko-fi page.
+    static var url: URL? {
+        guard let value = Bundle.main.object(forInfoDictionaryKey: "OYAKON_KOFI_URL") as? String,
+              let url = URL(string: value), url.scheme == "https",
+              url.host?.lowercased() == "ko-fi.com", url.path.count > 1 else { return nil }
+        return url
+    }
 }
