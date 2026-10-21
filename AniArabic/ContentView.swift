@@ -267,12 +267,66 @@ struct ContentView: View {
                 ProgressView(settings.t("loading")).frame(maxWidth: .infinity, minHeight: 210)
             } else if let first = catalog.featured.first {
                 hero(first)
+                quickGenreRail
                 sectionTitle(settings.t("featured"), subtitle: settings.t("explore"))
-                posterGrid(catalog.featured.dropFirst().map { $0 })
+                trendingRail
+                sectionTitle(settings.t("newStories"), subtitle: settings.t("explore"))
+                posterGrid(Array(catalog.featured.dropFirst().prefix(12)))
             } else {
                 homeEmptyState
             }
         }
+    }
+
+    private var quickGenreRail: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            sectionTitle(settings.t("genres"), subtitle: settings.t("genreInfo"))
+            ScrollView(.horizontal) {
+                HStack(spacing: 10) {
+                    ForEach(Genre.all.prefix(6)) { genre in
+                        Button {
+                            section = .categories
+                            Task {
+                                await catalog.chooseGenre(genre.id, provider: settings.provider)
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: genre.icon)
+                                    .foregroundStyle(genre.tint)
+                                    .font(.system(size: 16, weight: .semibold))
+                                Text(settings.t(genre.id))
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(OyakonTheme.text)
+                            }
+                            .padding(.horizontal, 15)
+                            .padding(.vertical, 12)
+                            .glassEffect(.regular, in: .capsule)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    private var trendingRail: some View {
+        ScrollView(.horizontal) {
+            LazyHStack(alignment: .top, spacing: 13) {
+                ForEach(Array(catalog.featured.dropFirst().prefix(9))) { anime in
+                    Button {
+                        path.append(AnimeRoute(anime: anime, provider: settings.provider))
+                    } label: {
+                        AnimePosterCard(anime: anime, language: settings.language)
+                            .frame(width: 154)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, 3)
+        }
+        .scrollIndicators(.hidden)
     }
 
     private var homeEmptyState: some View {
