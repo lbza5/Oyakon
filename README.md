@@ -1,6 +1,6 @@
-# Anilandar for iPhone — 0.9.0 beta
+# OYAKON for iPhone — 1.0.0 beta
 
-A native SwiftUI anime discovery and playback app. Built with iOS 26 Liquid Glass and a clear, consistent Midnight / Aqua design system.
+A native SwiftUI anime discovery and playback app. Built with iOS 26 Liquid Glass and a clear, consistent Obsidian / Pearl / Lilac design system.
 
 ## Features
 
@@ -33,7 +33,7 @@ The iPhone app uses `https://ani-arabic-api.onrender.com` directly, without show
 
 ## Build
 
-Push to GitHub, open **Actions → Build unsigned iOS IPA** and wait for the **Anilandar-unsigned-IPA** artifact. The workflow uses macOS/Xcode, creates raster assets from the icon source, builds and packages an **unsigned** IPA. Sign the IPA before installation, e.g. using the user's own Apple ID development signing.
+Push to GitHub, open **Actions → Build unsigned iOS IPA** and wait for the **OYAKON-unsigned-IPA** artifact. The workflow uses macOS/Xcode, creates raster assets from the icon source, builds and packages an **unsigned** IPA. Sign the IPA before installation, e.g. using the user's own Apple ID development signing.
 
 Do not change `PRODUCT_BUNDLE_IDENTIFIER` unless you intentionally want to install a distinct app. Keeping the current ID permits upgrade and local favorites migration.
 
@@ -51,3 +51,11 @@ Use a creator account on **Ko-fi**, create an official public profile and obtain
 ## ملاحظات بالعربية
 
 التطبيق يدعم العربية الفصحى والإنجليزية. يمكن تغيير اللغة من الإعدادات، وتحفظ المفضلة محلياً، ولا يتطلب إدخال عنوان API. الروابط والمصادر الخارجية قد تتغير دون إشعار. نسخة IPA الناتجة من GitHub غير موقعة وتحتاج إلى توقيع قبل التثبيت.
+
+## OYAKON Liquid Glass redesign (v1.0.0)
+
+This update adds a consistent Obsidian / Pearl / Lilac palette, native iOS 26 Liquid Glass for dock, genre chips, filters and floating buttons, a streaming-style featured rail, and a reproducible custom glass O/Play app icon at 1024×1024. The animated OYAKON start screen shares the same generated 512×512 brand asset.
+
+The existing iPhone signing identifier remains `com.anianime.arabic` intentionally, to preserve previously installed user data and favorite migration. The upstream FastAPI and signed HLS relay are unchanged.
+
+The repo's XcodeGen project, signed display name and generated IPA artifact now use `Oyakon` / `OYAKON-unsigned-IPA`.
