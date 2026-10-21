@@ -2,10 +2,10 @@ import SwiftUI
 import AVKit
 
 private enum Style {
-    static let background = Color(red: 0.035, green: 0.043, blue: 0.065)
-    static let surface = Color(red: 0.085, green: 0.095, blue: 0.125)
-    static let muted = Color(red: 0.64, green: 0.66, blue: 0.72)
-    static let orange = Color(red: 1.0, green: 0.43, blue: 0.10)
+    static let background = Color(red: 0.035, green: 0.025, blue: 0.085)
+    static let surface = Color(red: 0.100, green: 0.075, blue: 0.160)
+    static let muted = Color(red: 0.73, green: 0.70, blue: 0.84)
+    static let accent = Color(red: 0.79, green: 0.59, blue: 1.0)
 }
 
 struct Anime: Codable, Identifiable, Hashable {
@@ -200,11 +200,18 @@ private enum AnimeTab: String {
     case discover, search, favorites
 }
 
+struct AnimeRoute: Hashable {
+    let anime: Anime
+    let provider: String
+}
+
 struct ContentView: View {
     @StateObject private var store = AnimeStore()
     @State private var currentTab: AnimeTab = .discover
     @State private var searchText = ""
     @State private var provider = "hianime"
+    @State private var navigationPath: [AnimeRoute] = []
+    @State private var activeSource = "hianime"
     @AppStorage("aniFavoritesV1") private var favoritesData = Data()
     @Environment(\.openURL) private var openURL
 
@@ -226,8 +233,11 @@ struct ContentView: View {
         if let data = try? JSONEncoder().encode(saved) { favoritesData = data }
     }
 
-    private func openAnime(_ anime: Anime) {
-        Task { await store.open(anime, provider: provider) }
+    private func openAnime(_ anime: Anime, source: String? = nil) {
+        let chosen = source ?? provider
+        activeSource = chosen
+        navigationPath.append(AnimeRoute(anime: anime, provider: chosen))
+        Task { await store.open(anime, provider: chosen) }
     }
 
     private func startSearch() {
@@ -251,34 +261,37 @@ struct ContentView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Style.background.ignoresSafeArea()
-            NavigationStack {
+        NavigationStack(path: $navigationPath) {
+            ZStack(alignment: .bottom) {
+                ambientBackground
                 ScrollView {
-                    if let anime = store.selected {
-                        animeDetails(anime)
-                    } else {
-                        VStack(alignment: .leading, spacing: 26) {
-                            topBar
-                            switch currentTab {
-                            case .discover: discoveryPage
-                            case .search: searchPage
-                            case .favorites: favoritesPage
-                            }
+                    VStack(alignment: .leading, spacing: 26) {
+                        topBar
+                        switch currentTab {
+                        case .discover: discoveryPage
+                        case .search: searchPage
+                        case .favorites: favoritesPage
                         }
-                        .padding(.horizontal, 18)
-                        .padding(.top, 16)
-                        .padding(.bottom, 116)
                     }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 16)
+                    .padding(.bottom, 116)
                 }
                 .scrollIndicators(.hidden)
-                .toolbar(.hidden, for: .navigationBar)
-                .background(Style.background)
+                bottomNavigation
             }
-            if store.selected == nil { bottomNavigation }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: AnimeRoute.self) { route in
+                ZStack {
+                    ambientBackground
+                    ScrollView { animeDetails(route.anime) }
+                        .scrollIndicators(.hidden)
+                }
+                .toolbar(.hidden, for: .navigationBar)
+            }
         }
         .preferredColorScheme(.dark)
-        .tint(Style.orange)
+        .tint(Style.accent)
         .alert("مشكلة في التطبيق", isPresented: Binding(
             get: { store.error != nil },
             set: { if !$0 { store.error = nil } }
@@ -290,9 +303,28 @@ struct ContentView: View {
         }
         .task { await store.discover(provider: provider) }
         .onChange(of: provider) { _, updated in
-            store.resetForProvider()
-            Task { await store.discover(provider: updated) }
+            if navigationPath.isEmpty {
+                store.resetForProvider()
+                Task { await store.discover(provider: updated) }
+            }
         }
+        .onChange(of: navigationPath.count) { _, count in
+            if count == 0 {
+                store.selected = nil
+                store.selectedEpisode = nil
+                store.streams = []
+            }
+        }
+    }
+
+    private var ambientBackground: some View {
+        ZStack {
+            Style.background
+            RadialGradient(colors: [Style.accent.opacity(0.19), .clear],
+                           center: .topTrailing, startRadius: 0, endRadius: 460)
+            RadialGradient(colors: [Color(red: 0.25, green: 0.20, blue: 0.62).opacity(0.27), .clear],
+                           center: .bottomLeading, startRadius: 20, endRadius: 450)
+        }.ignoresSafeArea()
     }
 
     private var topBar: some View {
@@ -301,11 +333,11 @@ struct ContentView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "play.rectangle.fill")
                         .font(.system(size: 25))
-                        .foregroundStyle(Style.orange)
+                        .foregroundStyle(Style.accent)
                     Text("ANI")
                         .foregroundStyle(.white)
-                    + Text("ARABIC")
-                        .foregroundStyle(Style.orange)
+                    + Text("LANDAR")
+                        .foregroundStyle(Style.accent)
                 }
                 .font(.system(size: 23, weight: .black, design: .rounded))
                 Text("عالم الأنمي بين يديك")
@@ -348,7 +380,7 @@ struct ContentView: View {
                 Spacer()
                 Button("بحث") { currentTab = .search }
                     .font(.subheadline.bold())
-                    .foregroundStyle(Style.orange)
+                    .foregroundStyle(Style.accent)
             }
 
             if store.busyDiscovery {
@@ -387,18 +419,18 @@ struct ContentView: View {
         ZStack(alignment: .bottomLeading) {
             RoundedRectangle(cornerRadius: 27)
                 .fill(LinearGradient(
-                    colors: [Color(red: 0.36, green: 0.15, blue: 0.06), Style.background, Color(red: 0.12, green: 0.09, blue: 0.18)],
+                    colors: [Color(red: 0.35, green: 0.14, blue: 0.55), Style.background, Color(red: 0.18, green: 0.09, blue: 0.34)],
                     startPoint: .topTrailing, endPoint: .bottomLeading))
             Image(systemName: "sparkles.tv.fill")
                 .font(.system(size: 150))
-                .foregroundStyle(Style.orange.opacity(0.16))
+                .foregroundStyle(Style.accent.opacity(0.16))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .padding(16)
             VStack(alignment: .leading, spacing: 14) {
                 Text("ANIME PREMIERE")
                     .font(.system(size: 11, weight: .black, design: .rounded))
                     .tracking(3)
-                    .foregroundStyle(Style.orange)
+                    .foregroundStyle(Style.accent)
                 Spacer()
                 Text("كل حكاية تبدأ\nبحلقة واحدة.")
                     .font(.system(size: 32, weight: .black))
@@ -413,7 +445,7 @@ struct ContentView: View {
                         .font(.subheadline.bold())
                         .foregroundStyle(.black)
                         .padding(.horizontal, 18).padding(.vertical, 12)
-                        .background(Style.orange, in: Capsule())
+                        .background(Style.accent, in: Capsule())
                 }
             }
             .padding(23)
@@ -436,7 +468,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Label("اختيار اليوم", systemImage: "flame.fill")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Style.orange)
+                    .foregroundStyle(Style.accent)
                 Spacer()
                 Text(anime.title)
                     .font(.system(size: 29, weight: .black))
@@ -451,7 +483,7 @@ struct ContentView: View {
                             .font(.subheadline.bold())
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 13)
-                            .background(Style.orange, in: RoundedRectangle(cornerRadius: 13))
+                            .background(Style.accent, in: RoundedRectangle(cornerRadius: 13))
                             .foregroundStyle(.black)
                     }
                     Button { toggleFavorite(anime) } label: {
@@ -475,7 +507,7 @@ struct ContentView: View {
             sectionTitle("قلّب على الأنمي", subtitle: "آلاف الحكايات في بلاصة وحدة")
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
-                    .foregroundStyle(Style.orange)
+                    .foregroundStyle(Style.accent)
                 TextField("مثلاً: One Piece, Naruto...", text: $searchText)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -488,12 +520,12 @@ struct ContentView: View {
                             .font(.subheadline.bold())
                             .foregroundStyle(.black)
                             .frame(width: 32, height: 32)
-                            .background(Style.orange, in: Circle())
+                            .background(Style.accent, in: Circle())
                     }
                 }
             }
             .padding(14)
-            .background(Style.surface, in: RoundedRectangle(cornerRadius: 16))
+            .glassEffect(.regular, in: .rect(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.10)))
 
             if store.busySearch {
@@ -542,9 +574,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 22) {
             HStack {
                 Button {
-                    store.selected = nil
-                    store.selectedEpisode = nil
-                    store.streams = []
+                    if !navigationPath.isEmpty { navigationPath.removeLast() }
                 } label: {
                     Label("رجوع", systemImage: "chevron.right")
                         .font(.subheadline.bold())
@@ -556,7 +586,7 @@ struct ContentView: View {
                 Button { toggleFavorite(anime) } label: {
                     Image(systemName: isFavorite(anime) ? "heart.fill" : "heart")
                         .font(.title3)
-                        .foregroundStyle(isFavorite(anime) ? Style.orange : .white)
+                        .foregroundStyle(isFavorite(anime) ? Style.accent : .white)
                         .frame(width: 44, height: 44)
                         .background(.white.opacity(0.13), in: Circle())
                 }
@@ -569,10 +599,10 @@ struct ContentView: View {
                     .frame(height: 240)
                 LinearGradient(colors: [.clear, Style.background], startPoint: .top, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 7) {
-                    Text("ANIARABIC • SERIES")
+                    Text("ANILANDAR • SERIES")
                         .font(.caption2.bold())
                         .tracking(2)
-                        .foregroundStyle(Style.orange)
+                        .foregroundStyle(Style.accent)
                     Text(anime.title)
                         .font(.system(size: 30, weight: .black))
                         .lineLimit(3)
@@ -608,12 +638,14 @@ struct ContentView: View {
                 } else {
                     LazyVStack(spacing: 9) {
                         ForEach(store.episodes) { episode in
-                            episodeCard(episode)
+                            VStack(spacing: 9) {
+                                episodeCard(episode)
+                                if store.selectedEpisode?.id == episode.id {
+                                    qualityPanel(episode)
+                                }
+                            }
                         }
                     }
-                }
-                if let episode = store.selectedEpisode {
-                    qualityPanel(episode)
                 }
             }
             .padding(.horizontal, 18)
@@ -623,14 +655,14 @@ struct ContentView: View {
 
     private func episodeCard(_ episode: Episode) -> some View {
         Button {
-            Task { await store.select(episode, provider: provider) }
+            Task { await store.select(episode, provider: activeSource) }
         } label: {
             HStack(spacing: 13) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 11)
-                        .fill(Style.orange.opacity(0.14))
+                        .fill(Style.accent.opacity(0.14))
                     Image(systemName: "play.fill")
-                        .foregroundStyle(Style.orange)
+                        .foregroundStyle(Style.accent)
                 }
                 .frame(width: 54, height: 54)
                 VStack(alignment: .leading, spacing: 5) {
@@ -646,13 +678,13 @@ struct ContentView: View {
                 }
                 Spacer(minLength: 0)
                 Image(systemName: store.selectedEpisode?.id == episode.id ? "checkmark.circle.fill" : "chevron.left")
-                    .foregroundStyle(store.selectedEpisode?.id == episode.id ? Style.orange : Style.muted)
+                    .foregroundStyle(store.selectedEpisode?.id == episode.id ? Style.accent : Style.muted)
             }
             .padding(11)
-            .background(store.selectedEpisode?.id == episode.id ? Style.orange.opacity(0.08) : Style.surface,
+            .background(store.selectedEpisode?.id == episode.id ? Style.accent.opacity(0.08) : Style.surface,
                         in: RoundedRectangle(cornerRadius: 17))
             .overlay(RoundedRectangle(cornerRadius: 17)
-                .stroke(store.selectedEpisode?.id == episode.id ? Style.orange.opacity(0.42) : .white.opacity(0.06)))
+                .stroke(store.selectedEpisode?.id == episode.id ? Style.accent.opacity(0.42) : .white.opacity(0.06)))
         }
         .buttonStyle(.plain)
     }
@@ -662,9 +694,9 @@ struct ContentView: View {
             HStack {
                 Label("تشغيل الحلقة \(episode.display_num)", systemImage: "play.circle.fill")
                     .font(.headline.bold())
-                    .foregroundStyle(Style.orange)
+                    .foregroundStyle(Style.accent)
                 Spacer()
-                if store.busyStreams { ProgressView().tint(Style.orange) }
+                if store.busyStreams { ProgressView().tint(Style.accent) }
             }
             Text("اختار الجودة، أو جرّب VLC إذا كان المشغل المدمج ما كيشغّلش الرابط.")
                 .font(.caption)
@@ -677,10 +709,10 @@ struct ContentView: View {
                         .foregroundStyle(Style.muted)
                     Spacer()
                     Button("عاود المحاولة") {
-                        Task { await store.select(episode, provider: provider) }
+                        Task { await store.select(episode, provider: activeSource) }
                     }
                     .font(.caption.bold())
-                    .foregroundStyle(Style.orange)
+                    .foregroundStyle(Style.accent)
                 }
             }
             ForEach(store.streams) { stream in
@@ -693,7 +725,7 @@ struct ContentView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                             .foregroundStyle(.black)
-                            .background(Style.orange, in: RoundedRectangle(cornerRadius: 12))
+                            .background(Style.accent, in: RoundedRectangle(cornerRadius: 12))
                     }
                     Button { openInVLC(stream) } label: {
                         Label("VLC", systemImage: "play.rectangle")
@@ -707,8 +739,8 @@ struct ContentView: View {
             }
         }
         .padding(16)
-        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 19))
-        .overlay(RoundedRectangle(cornerRadius: 19).stroke(Style.orange.opacity(0.30)))
+        .glassEffect(.regular, in: .rect(cornerRadius: 19))
+        .overlay(RoundedRectangle(cornerRadius: 19).stroke(Style.accent.opacity(0.30)))
     }
 
     private var playbackScreen: some View {
@@ -726,7 +758,7 @@ struct ContentView: View {
                     if let stream = store.playingStream {
                         Button { openInVLC(stream) } label: {
                             Label("فتح في VLC", systemImage: "arrow.up.right.square")
-                                .foregroundStyle(Style.orange)
+                                .foregroundStyle(Style.accent)
                         }
                     }
                 }
@@ -750,7 +782,7 @@ struct ContentView: View {
     private func sectionTitle(_ title: String, subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Capsule().fill(Style.orange).frame(width: 4, height: 21)
+                Capsule().fill(Style.accent).frame(width: 4, height: 21)
                 Text(title).font(.system(size: 22, weight: .black))
             }
             Text(subtitle)
@@ -763,7 +795,7 @@ struct ContentView: View {
         VStack(spacing: 12) {
             Image(systemName: symbol)
                 .font(.system(size: 44, weight: .ultraLight))
-                .foregroundStyle(Style.orange.opacity(0.80))
+                .foregroundStyle(Style.accent.opacity(0.80))
             Text(title).font(.headline.bold())
             Text(details).font(.subheadline).foregroundStyle(Style.muted).multilineTextAlignment(.center)
         }
@@ -780,7 +812,7 @@ struct ContentView: View {
             tabButton(.favorites, title: "المفضلة", icon: "heart.fill")
         }
         .padding(7)
-        .background(.ultraThinMaterial, in: Capsule())
+        .glassEffect(.regular, in: .capsule)
         .overlay(Capsule().stroke(.white.opacity(0.14)))
         .padding(.horizontal, 30)
         .padding(.bottom, 8)
@@ -800,7 +832,7 @@ struct ContentView: View {
             .foregroundStyle(active ? .black : .white.opacity(0.75))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
-            .background(active ? Style.orange : .clear, in: Capsule())
+            .background(active ? Style.accent : .clear, in: Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -820,7 +852,7 @@ private struct AnimePosterCard: View {
                     .tracking(1)
                     .foregroundStyle(.black)
                     .padding(.horizontal, 9).padding(.vertical, 6)
-                    .background(Style.orange, in: Capsule())
+                    .background(Style.accent, in: Capsule())
                     .padding(9)
             }
             Text(anime.title)
@@ -844,8 +876,8 @@ private struct PosterArtwork: View {
         GeometryReader { geometry in
             ZStack {
                 LinearGradient(
-                    colors: [Color(red: 0.38, green: 0.19, blue: 0.08),
-                             Color(red: 0.12, green: 0.11, blue: 0.19),
+                    colors: [Color(red: 0.37, green: 0.16, blue: 0.54),
+                             Color(red: 0.14, green: 0.10, blue: 0.30),
                              Style.background],
                     startPoint: .topLeading, endPoint: .bottomTrailing)
                 if let url = anime.poster {
@@ -875,7 +907,7 @@ private struct PosterArtwork: View {
         VStack(spacing: 12) {
             Image(systemName: "sparkles.tv.fill")
                 .font(.system(size: layout == .wide ? 84 : 52, weight: .ultraLight))
-                .foregroundStyle(Style.orange.opacity(0.53))
+                .foregroundStyle(Style.accent.opacity(0.53))
             if layout == .portrait {
                 Text("ANI ARABIC")
                     .font(.system(size: 10, weight: .black, design: .rounded))
