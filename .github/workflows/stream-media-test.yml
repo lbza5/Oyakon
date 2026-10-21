@@ -1,0 +1,42 @@
+name: Anilandar playback media test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - ".github/workflows/stream-media-test.yml"
+
+jobs:
+  test-playback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Probe real HLS codecs and decode first frames
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="$(python - <<'PY'
+          import json,urllib.parse,urllib.request
+          root="https://ani-arabic-api.onrender.com"
+          def read(path,query):
+              url=root+path+"?"+urllib.parse.urlencode(query)
+              with urllib.request.urlopen(url,timeout=90) as r:
+                  return json.load(r)
+          found=read("/search",{"provider":"hianime","q":"naruto"})
+          if not found: raise SystemExit("No search results")
+          anime=next((a for a in found if a.get("title_en","").lower()=="naruto"),found[0])
+          episodes=read("/episodes",{"provider":"hianime","id":anime["id"]})
+          if not episodes: raise SystemExit("No episodes")
+          streams=read("/streams",{"provider":"hianime","id":anime["id"],
+                                    "episode":episodes[0]["number"]})
+          if not streams: raise SystemExit("No streams")
+          url=streams[0].get("playback_url")
+          if not url: raise SystemExit("No hosted HLS URL")
+          print(url)
+          PY
+          )"
+          printf 'Testing first HLS stream through relay (URL redacted).\n'
+          ffprobe -v warning -analyzeduration 3000000 -probesize 2500000 -show_entries stream=codec_name,codec_type -of json "$URL" | head -c 1200
+          printf '\nDecode 1 second of actual video + audio:\n'
+          ffmpeg -hide_banner -loglevel warning -y -i "$URL" -t 1 -f null - 2>&1 | tail -25
