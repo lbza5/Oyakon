@@ -26,6 +26,14 @@ jobs:
             brew install xcodegen
           fi
 
+      - name: Prepare Anilandar icon
+        run: |
+          set -euo pipefail
+          icon_dir="AniArabic/Assets.xcassets/AppIcon.appiconset"
+          sips -s format png -z 1024 1024 "$icon_dir/AppIcon.jpg" --out "$icon_dir/AppIcon.png"
+          test -s "$icon_dir/AppIcon.png"
+          rm "$icon_dir/AppIcon.jpg"
+
       - name: Generate Xcode project
         run: xcodegen generate --spec project.yml
 
@@ -47,12 +55,12 @@ jobs:
           test -d build/Build/Products/Release-iphoneos/AniArabic.app
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/AniArabic.app Payload/
-          zip -qr AniArabic-unsigned.ipa Payload
-          ls -lh AniArabic-unsigned.ipa
+          zip -qr Anilandar-unsigned.ipa Payload
+          ls -lh Anilandar-unsigned.ipa
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: AniArabic-unsigned-IPA
-          path: AniArabic-unsigned.ipa
+          name: Anilandar-unsigned-IPA
+          path: Anilandar-unsigned.ipa
           if-no-files-found: error
