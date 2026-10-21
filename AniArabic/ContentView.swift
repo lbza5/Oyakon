@@ -397,7 +397,7 @@ struct ContentView: View {
     private func saveButton(_ anime: Anime, provider: String, size: CGFloat) -> some View {
         let saved = favorites.isFavorite(anime, provider: provider)
         return Button {
-            withAnimation(reduceMotion ? nil : .spring(response: 0.3)) { favorites.toggle(anime, provider: provider) }
+            withAnimation(reduceMotion ? nil : .spring(response: 0.3)) { _ = favorites.toggle(anime, provider: provider) }
             UIImpactFeedbackGenerator(style: .soft).impactOccurred()
         } label: {
             Image(systemName: saved ? "heart.fill" : "heart")

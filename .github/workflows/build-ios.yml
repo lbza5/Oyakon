@@ -60,6 +60,13 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
+      - name: Verify shipped identity and donation URL
+        run: |
+          APP_INFO=build/Build/Products/Release-iphoneos/Oyakon.app/Info.plist
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_INFO")" = "com.anianime.arabic"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :OYAKON_KOFI_URL' "$APP_INFO")" = "https://ko-fi.com/oyakon"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :UIUserInterfaceStyle' "$APP_INFO")" = "Dark"
+
       - name: Package unsigned IPA
         run: |
           test -d build/Build/Products/Release-iphoneos/Oyakon.app
