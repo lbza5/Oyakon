@@ -1,7 +1,7 @@
 name: Build unsigned iOS IPA
 on:
   push:
-    branches: [main]
+    branches: [main, anilandar-v1-rebuild]
   workflow_dispatch:
 
 permissions:
@@ -26,13 +26,15 @@ jobs:
             brew install xcodegen
           fi
 
-      - name: Prepare Anilandar icon
+      - name: Set up icon generator
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Generate 1024px icon and splash mark
         run: |
-          set -euo pipefail
-          icon_dir="AniArabic/Assets.xcassets/AppIcon.appiconset"
-          sips -s format png -z 1024 1024 "$icon_dir/AppIcon.jpg" --out "$icon_dir/AppIcon.png"
-          test -s "$icon_dir/AppIcon.png"
-          rm "$icon_dir/AppIcon.jpg"
+          python -m pip install --disable-pip-version-check pillow numpy
+          python scripts/generate_brand.py
 
       - name: Generate Xcode project
         run: xcodegen generate --spec project.yml
