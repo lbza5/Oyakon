@@ -73,11 +73,18 @@ jobs:
                               raise SystemExit('Relay returned non-HLS data')
                           child=next((line.strip() for line in playlist.splitlines()
                                       if line.strip() and not line.startswith('#')),None)
-                          if child:
+                          for depth in range(3):
+                              if not child: break
                               with urllib.request.urlopen(urllib.request.Request(child,headers={'User-Agent':'Anilandar-iOS-Check'}),timeout=30) as part:
-                                  print('relay first child HTTP:',part.status,
+                                  data=part.read(20000)
+                                  print('relay child depth:',depth,'HTTP:',part.status,
                                         'type:',part.headers.get('Content-Type'),
-                                        'bytes:',len(part.read(32)),flush=True)
+                                        'bytes:',len(data),flush=True)
+                                  if data.lstrip().startswith(b'#EXTM3U'):
+                                      child=next((line.strip() for line in data.decode('utf-8-sig','replace').splitlines()
+                                            if line.strip() and not line.startswith('#')),None)
+                                  else:
+                                      break
                   except Exception as exc:
                       raise SystemExit('Relay playback failed: '+str(exc)[:180])
                   break
