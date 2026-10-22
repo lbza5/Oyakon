@@ -22,7 +22,14 @@ struct PlayerPreview: View {
                 NativePlayerScreen(route: route, model: model, stream: stream)
                     .id(stream.id)
             } else if let loadError {
-                ContentUnavailableView(loadError, systemImage: "wifi.exclamationmark")
+                VStack(spacing: 14) {
+                    Image(systemName: "wifi.exclamationmark")
+                        .font(.largeTitle)
+                    Text(loadError)
+                        .multilineTextAlignment(.center)
+                        .font(.callout)
+                }
+                .padding(25)
             } else {
                 ProgressView("Loading real video metadata...")
             }
