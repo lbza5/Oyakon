@@ -114,6 +114,18 @@ capture_screen() {
 capture_screen home ar home-ar.png
 capture_screen home en home-en.png
 capture_screen search en search-en.png
+capture_screen categories en categories-en.png
+capture_screen categories ar categories-ar.png
 capture_screen favorites en favorites-en.png
 capture_screen home en support-en.png -oyakon-preview-settings support
+capture_screen home en home-light.png -oyakon-preview-appearance light -oyakon-preview-accent sky
+capture_screen search en search-dark.png -oyakon-preview-appearance dark -oyakon-preview-accent mint
+capture_screen home en settings-light.png -oyakon-preview-settings preferences -oyakon-preview-appearance light -oyakon-preview-accent sky
+capture_screen home ar settings-dark-ar.png -oyakon-preview-settings preferences -oyakon-preview-appearance dark -oyakon-preview-accent sakura
+capture_screen home en player.png -oyakon-preview-player -oyakon-player-smoke -oyakon-skip-intro
+sleep 30
+APP_DATA="$(xcrun simctl get_app_container "$SIMULATOR_ID" com.anianime.arabic data)"
+cp "$APP_DATA/Documents/player-qa.json" artifacts/player-qa.json
+python3 -c 'import json; report=json.load(open("artifacts/player-qa.json")); print(report); assert report["passed"], "Native player did not advance the Apple HLS test stream"'
+capture_screen home en player-options.png -oyakon-preview-player -oyakon-preview-player-options -oyakon-skip-intro
 echo 'Saved real app splash, Home (Arabic/English), Search, Favorites and Support screenshots.'

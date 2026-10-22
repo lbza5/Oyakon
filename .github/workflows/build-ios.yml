@@ -1,7 +1,7 @@
 name: Build unsigned iOS IPA
 on:
   push:
-    branches: [main, oyakon-liquid-glass-redesign]
+    branches: [main, oyakon-liquid-glass-redesign, codex/oyakon-v1.2, feat/oyakon-v1-3-polish]
   workflow_dispatch:
 
 permissions:
@@ -41,7 +41,7 @@ jobs:
       - name: Check favorites migration and persistence
         run: |
           mkdir -p build
-          swiftc -swift-version 5 -parse-as-library AniArabic/Core.swift AniArabic/DesignAndLocalization.swift scripts/CoreChecks.swift -o build/core-checks
+          swiftc -swift-version 5 -parse-as-library AniArabic/Core.swift AniArabic/DesignAndLocalization.swift AniArabic/CarouselPosition.swift scripts/CoreChecks.swift -o build/core-checks
           build/core-checks
 
       - name: Generate Xcode project
@@ -65,7 +65,11 @@ jobs:
           APP_INFO=build/Build/Products/Release-iphoneos/Oyakon.app/Info.plist
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_INFO")" = "com.anianime.arabic"
           test "$(/usr/libexec/PlistBuddy -c 'Print :OYAKON_KOFI_URL' "$APP_INFO")" = "https://ko-fi.com/oyakon"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :UIUserInterfaceStyle' "$APP_INFO")" = "Dark"
+          if /usr/libexec/PlistBuddy -c 'Print :UIUserInterfaceStyle' "$APP_INFO" 2>/dev/null; then
+            echo "The app must allow the user's appearance preference"
+            exit 1
+          fi
+          test "$(/usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes:0' "$APP_INFO")" = "audio"
 
       - name: Package unsigned IPA
         run: |

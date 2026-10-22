@@ -36,7 +36,7 @@ struct SettingsScreen: View {
                                 Text(language.nativeName).tag(language)
                             }
                         } label: {
-                            SettingsRowLabel(title: settings.t("language"), symbol: "globe", color: OyakonTheme.cyan)
+                            SettingsRowLabel(title: settings.t("language"), symbol: "globe", color: settings.accentColor)
                         }
                         .accessibilityIdentifier("languagePicker")
                         Picker(selection: $settings.provider) {
@@ -46,18 +46,67 @@ struct SettingsScreen: View {
                         } label: {
                             SettingsRowLabel(title: settings.t("provider"),
                                              symbol: "dot.radiowaves.left.and.right",
-                                             color: OyakonTheme.violet)
+                                             color: settings.accentColor)
                         }
                         .accessibilityIdentifier("settingsSourcePicker")
-                        HStack {
-                            SettingsRowLabel(title: settings.t("appearance"), symbol: "moon.fill", color: OyakonTheme.cyan)
-                            Spacer()
-                            Text(settings.t("darkMode"))
-                                .font(.subheadline)
-                                .foregroundStyle(OyakonTheme.muted)
-                        }
                     } header: {
                         Text(copy("تفضيلاتك", "Your preferences"))
+                    }
+                    .listRowBackground(OyakonTheme.surface)
+
+                    Section {
+                        Picker(selection: $settings.appearance) {
+                            ForEach(AppAppearance.allCases) { appearance in
+                                Text(appearance.title(language: settings.language)).tag(appearance)
+                            }
+                        } label: {
+                            SettingsRowLabel(title: settings.t("appearance"),
+                                             symbol: "circle.lefthalf.filled",
+                                             color: settings.accentColor)
+                        }
+                        .pickerStyle(.menu)
+                        .accessibilityIdentifier("appearancePicker")
+
+                        VStack(alignment: .leading, spacing: 16) {
+                            Text(copy("لون التطبيق", "Accent color"))
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(OyakonTheme.text)
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 12) {
+                                ForEach(AppAccent.allCases) { accent in
+                                    accentButton(accent)
+                                }
+                            }
+                            HStack(spacing: 12) {
+                                Image(systemName: "paintpalette.fill")
+                                    .font(.body)
+                                    .foregroundStyle(settings.accentColor)
+                                ColorPicker(
+                                    copy("لون مخصّص", "Custom color"),
+                                    selection: Binding(
+                                        get: { settings.customAccentColor },
+                                        set: { settings.setCustomAccent($0) }
+                                    ),
+                                    supportsOpacity: false
+                                )
+                                .font(.subheadline.weight(.medium))
+                                .accessibilityIdentifier("customAccentPicker")
+                                if settings.useCustomAccent {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(settings.accentColor)
+                                        .accessibilityLabel(copy("تم اختيار اللون المخصّص", "Custom color selected"))
+                                }
+                            }
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 11)
+                            .background(OyakonTheme.raised.opacity(0.56),
+                                        in: RoundedRectangle(cornerRadius: 14))
+                        }
+                        .padding(.vertical, 9)
+                    } header: {
+                        Text(copy("المظهر والألوان", "Appearance & color"))
+                    } footer: {
+                        Text(copy("اختر المظهر الفاتح أو الداكن، أو اتبع إعدادات جهازك. تُحفظ اختياراتك تلقائياً.",
+                                  "Choose light, dark, or your device appearance. Your preferences are saved automatically."))
                     }
                     .listRowBackground(OyakonTheme.surface)
 
@@ -67,7 +116,7 @@ struct SettingsScreen: View {
                                 .navigationTitle(settings.t("about"))
                                 .navigationBarTitleDisplayMode(.inline)
                         } label: {
-                            SettingsRowLabel(title: settings.t("about"), symbol: "info.circle.fill", color: OyakonTheme.cyan)
+                            SettingsRowLabel(title: settings.t("about"), symbol: "info.circle.fill", color: settings.accentColor)
                         }
                         NavigationLink {
                             SupportContent()
@@ -96,7 +145,7 @@ struct SettingsScreen: View {
                     .listRowBackground(OyakonTheme.surface)
                 }
                 .scrollContentBackground(.hidden)
-                .tint(OyakonTheme.cyan)
+                .tint(settings.accentColor)
             }
             .foregroundStyle(OyakonTheme.text)
             .navigationTitle(settings.t("settings"))
@@ -111,8 +160,53 @@ struct SettingsScreen: View {
             }
         }
         .environment(\.layoutDirection, settings.language.direction)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(settings.appearance.colorScheme)
+        .tint(settings.accentColor)
         .presentationDragIndicator(.visible)
+    }
+
+    private func accentButton(_ accent: AppAccent) -> some View {
+        let selected = settings.accent == accent && !settings.useCustomAccent
+        return Button {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                settings.accent = accent
+                settings.useCustomAccent = false
+            }
+        } label: {
+            VStack(spacing: 8) {
+                ZStack {
+                    Circle()
+                        .fill(accent.color)
+                        .frame(width: 38, height: 38)
+                    if selected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 22, height: 22)
+                            .background(.black.opacity(0.56), in: Circle())
+                    }
+                }
+                .frame(width: 48, height: 48)
+                .overlay {
+                    Circle()
+                        .strokeBorder(selected ? OyakonTheme.text.opacity(0.7) : .clear, lineWidth: 1.5)
+                }
+                Text(accent.title(language: settings.language))
+                    .font(.caption)
+                    .foregroundStyle(OyakonTheme.text)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 78, alignment: .top)
+            .padding(.vertical, 8)
+            .contentShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accent.title(language: settings.language))
+        .accessibilityValue(selected ? copy("محدّد", "Selected") : "")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("accent-\(accent.rawValue)")
     }
 
     private func copy(_ ar: String, _ en: String) -> String {
@@ -165,7 +259,8 @@ struct AboutScreen: View {
                 }
         }
         .environment(\.layoutDirection, settings.language.direction)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(settings.appearance.colorScheme)
+        .tint(settings.accentColor)
         .presentationDragIndicator(.visible)
     }
 }
@@ -183,7 +278,7 @@ private struct AboutContent: View {
                             .resizable().scaledToFit()
                             .frame(width: 126, height: 126)
                             .clipShape(RoundedRectangle(cornerRadius: 32))
-                            .shadow(color: OyakonTheme.violet.opacity(0.20), radius: 32, y: 12)
+                            .shadow(color: settings.accentColor.opacity(0.20), radius: 32, y: 12)
                             .accessibilityHidden(true)
                         Text("OYAKON")
                             .font(.system(size: 35, weight: .bold, design: .rounded))
@@ -256,7 +351,8 @@ struct SupportScreen: View {
                 }
         }
         .environment(\.layoutDirection, settings.language.direction)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(settings.appearance.colorScheme)
+        .tint(settings.accentColor)
         .presentationDragIndicator(.visible)
     }
 }
@@ -277,7 +373,7 @@ private struct SupportContent: View {
                             .frame(width: 158, height: 158)
                         Image(systemName: "heart.fill")
                             .font(.system(size: 63, weight: .regular))
-                            .foregroundStyle(LinearGradient(colors: [.white, sakura],
+                            .foregroundStyle(LinearGradient(colors: [OyakonTheme.text, sakura],
                                                             startPoint: .topLeading, endPoint: .bottomTrailing))
                             .shadow(color: sakura.opacity(0.25), radius: 18, y: 5)
                     }
@@ -321,7 +417,7 @@ private struct SupportContent: View {
                                 .frame(maxWidth: .infinity, minHeight: 44)
                             }
                             .buttonStyle(.glassProminent)
-                            .tint(sakura)
+                            .tint(settings.accentColor)
                             .accessibilityIdentifier("kofiSupportButton")
                             Text(url.host.map { $0 + url.path } ?? "Ko-fi")
                                 .font(.caption)
