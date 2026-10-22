@@ -270,15 +270,27 @@ struct NativePlayerScreen: View {
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button(settings.t("close"), systemImage: "xmark") { dismiss() }
-                        .labelStyle(.iconOnly)
-                        .accessibilityIdentifier("playerCloseButton")
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 15, weight: .semibold))
+                            .frame(width: 44, height: 44)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(settings.t("close"))
+                    .accessibilityIdentifier("playerCloseButton")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         session.refreshMediaSelection()
                         optionsPresented = true
-                    } label: { Image(systemName: "slider.horizontal.3") }
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 17, weight: .medium))
+                            .frame(width: 44, height: 44)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                    }
+                    .buttonStyle(.plain)
                     .accessibilityLabel(copy("خيارات التشغيل", "Playback options"))
                     .accessibilityIdentifier("playerOptionsButton")
                 }
