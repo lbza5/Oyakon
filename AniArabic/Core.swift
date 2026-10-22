@@ -30,7 +30,13 @@ struct Episode: Codable, Hashable, Identifiable {
     let display_num: Int
     let display_label: String?
     let title: String?
+    let duration: String?
+    let thumbnail: String?
     var id: String { number }
+    var thumbnailURL: URL? {
+        guard let thumbnail, thumbnail.hasPrefix("https://") else { return nil }
+        return URL(string: thumbnail)
+    }
     var label: String {
         let exact = (display_label ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return exact.isEmpty ? String(display_num) : exact
