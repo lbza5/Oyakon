@@ -15,58 +15,45 @@ private enum RootSection: String, CaseIterable {
 struct ContentView: View {
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var catalog = AnimeCatalog()
     @StateObject private var favorites = FavoritesStore()
     @State private var section: RootSection = .home
-    @State private var path: [AnimeRoute] = []
+    @State private var homePath: [AnimeRoute] = []
+    @State private var searchPath: [AnimeRoute] = []
+    @State private var favoritesPath: [AnimeRoute] = []
     @State private var showingSettings = false
     @State private var showingSupportPreview = false
-    @State private var heroIndex = 0
     @FocusState private var searchFocused: Bool
-    @Namespace private var dockSelection
 
     private let grid = [GridItem(.adaptive(minimum: 145), spacing: 16)]
     private var arabic: Bool { settings.language == .arabic }
 
     var body: some View {
-        NavigationStack(path: $path) {
-            ZStack(alignment: .bottom) {
-                OyakonBackdrop()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 30) {
-                        header
-                        switch section {
-                        case .home: homePage
-                        case .search: searchPage
-                        case .favorites: favoritesPage
-                        }
-                    }
-                    .padding(.horizontal, 22)
-                    .padding(.top, 10)
-                    .padding(.bottom, 116)
-                }
-                .scrollIndicators(.hidden)
-                .scrollDismissesKeyboard(.interactively)
-                .refreshable {
-                    if section == .search {
-                        await catalog.search(provider: settings.provider)
-                    } else {
-                        await catalog.refresh(provider: settings.provider)
-                    }
-                }
-                floatingDock
-                    .padding(.bottom, 10)
+        TabView(selection: $section) {
+            Tab(value: RootSection.home) {
+                navigationPage(.home)
+            } label: {
+                Image(systemName: "house.fill").accessibilityLabel(settings.t("home"))
             }
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: AnimeRoute.self) { route in
-                AnimeDetailView(route: route)
-                    .environmentObject(settings)
-                    .environmentObject(favorites)
+            Tab(value: RootSection.search) {
+                navigationPage(.search)
+            } label: {
+                Image(systemName: "magnifyingglass").accessibilityLabel(settings.t("search"))
+            }
+            Tab(value: RootSection.favorites) {
+                navigationPage(.favorites)
+            } label: {
+                Image(systemName: "heart.fill").accessibilityLabel(settings.t("favorites"))
             }
         }
+        .tabViewStyle(.tabBarOnly)
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .labelStyle(.iconOnly)
         .environment(\.layoutDirection, settings.language.direction)
-        .preferredColorScheme(.dark)
-        .tint(OyakonTheme.cyan)
+        .preferredColorScheme(settings.appearance.colorScheme)
+        .tint(settings.accent.color)
+        .accentColor(settings.accent.color)
         .sheet(isPresented: $showingSettings) { SettingsScreen().environmentObject(settings) }
         .sheet(isPresented: $showingSupportPreview) { SupportScreen().environmentObject(settings) }
         .onAppear {
@@ -76,15 +63,13 @@ struct ContentView: View {
                let tab = RootSection(rawValue: args[index + 1]) { section = tab }
             if let index = args.firstIndex(of: "-oyakon-preview-settings"), index + 1 < args.count {
                 showingSupportPreview = args[index + 1] == "support"
+                showingSettings = args[index + 1] == "preferences"
             }
             #endif
         }
         .task { await catalog.refresh(provider: settings.provider) }
-        .onChange(of: catalog.featured.map(\.id)) { _, items in
-            if heroIndex >= min(4, items.count) { heroIndex = 0 }
-        }
+        .onChange(of: section) { _, _ in searchFocused = false }
         .onChange(of: settings.provider) { _, provider in
-            heroIndex = 0
             catalog.invalidateSource()
             Task { await catalog.refresh(provider: provider) }
             Task {
@@ -106,6 +91,51 @@ struct ContentView: View {
             }
             Button(settings.t("close"), role: .cancel) { catalog.error = nil }
         } message: { Text(settings.t("requestError")) }
+    }
+
+    private func navigationPage(_ page: RootSection) -> some View {
+        NavigationStack(path: navigationPath(page)) {
+            ZStack {
+                OyakonBackdrop()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 30) {
+                        header
+                        switch page {
+                        case .home: homePage
+                        case .search: searchPage
+                        case .favorites: favoritesPage
+                        }
+                    }
+                    .padding(.horizontal, 22)
+                    .padding(.top, 10)
+                    .padding(.bottom, 26)
+                }
+                .scrollIndicators(.hidden)
+                .scrollDismissesKeyboard(.interactively)
+                .refreshable {
+                    if page == .search {
+                        await catalog.search(provider: settings.provider)
+                    } else {
+                        await catalog.refresh(provider: settings.provider)
+                    }
+                }
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: AnimeRoute.self) { route in
+                AnimeDetailView(route: route)
+                    .environmentObject(settings)
+                    .environmentObject(favorites)
+            }
+        }
+        .foregroundStyle(OyakonTheme.text)
+    }
+
+    private func navigationPath(_ page: RootSection) -> Binding<[AnimeRoute]> {
+        switch page {
+        case .home: return $homePath
+        case .search: return $searchPath
+        case .favorites: return $favoritesPath
+        }
     }
 
     private var header: some View {
@@ -148,43 +178,6 @@ struct ContentView: View {
             .glassEffect(.regular.interactive(), in: .circle)
     }
 
-    private var floatingDock: some View {
-        GlassEffectContainer {
-            HStack(spacing: 4) {
-                ForEach(RootSection.allCases, id: \.self) { tab in
-                    let active = section == tab
-                    Button {
-                        searchFocused = false
-                        withAnimation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.78)) {
-                            section = tab
-                        }
-                        UISelectionFeedbackGenerator().selectionChanged()
-                    } label: {
-                        Image(systemName: active && tab != .search ? tab.symbol + ".fill" : tab.symbol)
-                            .font(.system(size: 23, weight: .medium))
-                            .symbolEffect(.bounce, options: .nonRepeating, value: active && !reduceMotion)
-                            .foregroundStyle(active ? OyakonTheme.text : OyakonTheme.muted)
-                            .frame(width: 76, height: 54)
-                            .background {
-                                if active {
-                                    Capsule().fill(.white.opacity(0.14))
-                                        .matchedGeometryEffect(id: "selected", in: dockSelection)
-                                }
-                            }
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(settings.t(tab.rawValue))
-                    .accessibilityAddTraits(active ? .isSelected : [])
-                    .accessibilityIdentifier("tab-\(tab.rawValue)")
-                }
-            }
-            .padding(7)
-            .glassEffect(.regular, in: .capsule)
-        }
-        .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
-    }
-
     private var homePage: some View {
         VStack(alignment: .leading, spacing: 28) {
             pageHeading(arabic ? "عالمك، بلا حدود." : "Your next obsession.",
@@ -221,22 +214,13 @@ struct ContentView: View {
     }
 
     private var featuredCarousel: some View {
-        VStack(spacing: 15) {
-            TabView(selection: $heroIndex) {
-                ForEach(Array(catalog.featured.prefix(4).enumerated()), id: \.element.id) { index, anime in
-                    feature(anime).tag(index)
-                }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: 440)
-            HStack(spacing: 6) {
-                ForEach(0..<min(4, catalog.featured.count), id: \.self) { index in
-                    Capsule().fill(index == heroIndex ? OyakonTheme.cyan : .white.opacity(0.18))
-                        .frame(width: index == heroIndex ? 22 : 5, height: 5)
-                }
-            }
-            .accessibilityLabel(arabic ? "مختارات اليوم" : "Featured today")
-            .accessibilityValue("\(heroIndex + 1) / \(min(4, catalog.featured.count))")
+        LoopingHero(
+            items: Array(catalog.featured.prefix(6)),
+            enabled: section == .home && homePath.isEmpty && !showingSettings &&
+                !showingSupportPreview && scenePhase == .active,
+            language: settings.language
+        ) { anime in
+            feature(anime)
         }
     }
 
@@ -246,14 +230,14 @@ struct ContentView: View {
             LinearGradient(stops: [
                 .init(color: .clear, location: 0.22),
                 .init(color: .black.opacity(0.30), location: 0.45),
-                .init(color: OyakonTheme.background.opacity(0.97), location: 1)
+                .init(color: Color.black.opacity(0.94), location: 1)
             ], startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 14) {
                 Label(settings.t("featured"), systemImage: "sparkle")
-                    .font(.caption.weight(.semibold)).foregroundStyle(OyakonTheme.cyan)
+                    .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
                 Text(anime.displayTitle(for: settings.language))
                     .font(.system(size: 30, weight: .bold, design: .rounded))
-                    .lineLimit(3).multilineTextAlignment(.leading)
+                    .lineLimit(3).multilineTextAlignment(.leading).foregroundStyle(.white)
                 HStack(spacing: 12) {
                     Button { open(anime) } label: {
                         Label(settings.t("watch"), systemImage: "play.fill")
@@ -450,7 +434,7 @@ struct ContentView: View {
 
     private func open(_ anime: Anime, provider: String? = nil) {
         searchFocused = false
-        path.append(AnimeRoute(anime: anime, provider: provider ?? settings.provider))
+        navigationPath(section).wrappedValue.append(AnimeRoute(anime: anime, provider: provider ?? settings.provider))
     }
 }
 

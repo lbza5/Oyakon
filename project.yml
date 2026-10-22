@@ -10,13 +10,12 @@ settings:
     INFOPLIST_KEY_UILaunchScreen_Generation: YES
     INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking: YES
     INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsArbitraryLoads: YES
-    INFOPLIST_KEY_UIUserInterfaceStyle: Dark
     INFOPLIST_KEY_OYAKON_KOFI_URL: "https://ko-fi.com/oyakon"
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: 1.1.0
-    CURRENT_PROJECT_VERSION: 12
-    INFOPLIST_KEY_CFBundleShortVersionString: 1.1.0
-    INFOPLIST_KEY_CFBundleVersion: 12
+    MARKETING_VERSION: 1.2.0
+    CURRENT_PROJECT_VERSION: 13
+    INFOPLIST_KEY_CFBundleShortVersionString: 1.2.0
+    INFOPLIST_KEY_CFBundleVersion: 13
     INFOPLIST_KEY_UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     PRODUCT_BUNDLE_IDENTIFIER: com.anianime.arabic
     ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
@@ -33,7 +32,7 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         OYAKON_KOFI_URL: "https://ko-fi.com/oyakon"
-        UIUserInterfaceStyle: Dark
+        UIBackgroundModes: [audio]
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

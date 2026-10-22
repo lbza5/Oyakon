@@ -27,6 +27,26 @@ struct CoreChecks {
         precondition(migratedV1.records.count == 1, "v1 duplicate favorites must be repaired")
         precondition(anime.displayTitle(for: .arabic) == "مثال")
         precondition(anime.displayTitle(for: .english) == "Example")
-        print("PASS: v1/v2 migration, duplicate repair, provider isolation, toggle persistence, bilingual titles")
+        let settings = AppSettings(defaults: defaults)
+        precondition(settings.appearance == .system && settings.accent == .iris)
+        settings.appearance = .light
+        settings.accent = .mint
+        settings.language = .english
+        settings.provider = "anime3rb"
+        let restored = AppSettings(defaults: defaults)
+        precondition(restored.appearance == .light && restored.accent == .mint)
+        precondition(restored.language == .english && restored.provider == "anime3rb")
+        settings.appearance = .dark
+        precondition(AppSettings(defaults: defaults).appearance == .dark)
+        for count in [0, 1] {
+            precondition(CarouselPosition.logicalIndex(page: 0, count: count) == 0)
+        }
+        for count in 2...6 {
+            precondition(CarouselPosition.wrappedPage(page: 0, count: count) == count)
+            precondition(CarouselPosition.wrappedPage(page: count + 1, count: count) == 1)
+            precondition(CarouselPosition.logicalIndex(page: 0, count: count) == count - 1)
+            precondition(CarouselPosition.logicalIndex(page: count + 1, count: count) == 0)
+        }
+        print("PASS: favorites migration/persistence, appearance/accent persistence, carousel seam mapping, bilingual titles")
     }
 }

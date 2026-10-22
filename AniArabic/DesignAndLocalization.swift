@@ -1,30 +1,51 @@
 import SwiftUI
 import Combine
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 enum OyakonTheme {
     // Sakura at midnight: solid reading surfaces, luminous native navigation.
-    static let background = Color(red: 0.031, green: 0.047, blue: 0.094)
-    static let surface = Color(red: 0.065, green: 0.086, blue: 0.145)
-    static let raised = Color(red: 0.102, green: 0.125, blue: 0.200)
-    static let cyan = Color(red: 0.773, green: 0.765, blue: 1.000)
-    static let violet = Color(red: 0.529, green: 0.788, blue: 1.000)
+    static let background = adaptive(light: (0.96, 0.97, 0.99), dark: (0.031, 0.047, 0.094))
+    static let surface = adaptive(light: (1, 1, 1), dark: (0.065, 0.086, 0.145))
+    static let raised = adaptive(light: (0.90, 0.92, 0.96), dark: (0.102, 0.125, 0.200))
+    static let cyan = Color.accentColor
+    static let violet = adaptive(light: (0.15, 0.42, 0.77), dark: (0.529, 0.788, 1))
     static let ice = violet
     static let sakura = Color(red: 0.973, green: 0.690, blue: 0.800)
-    static let text = Color(red: 0.969, green: 0.973, blue: 1.000)
-    static let muted = Color(red: 0.631, green: 0.675, blue: 0.773)
-    static let border = Color.white.opacity(0.09)
+    static let text = Color.primary
+    static let muted = Color.secondary
+    static let border = Color.primary.opacity(0.09)
     static let accentGradient = LinearGradient(
         colors: [Color(red: 0.98, green: 0.95, blue: 1.00), cyan, violet],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
     static let backgroundGradient = LinearGradient(
         stops: [
-            .init(color: Color(red: 0.065, green: 0.082, blue: 0.145), location: 0.00),
+            .init(color: raised.opacity(0.45), location: 0.00),
             .init(color: background, location: 0.48),
             .init(color: background, location: 1.00)
         ],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
+
+    private static func adaptive(light: (Double, Double, Double), dark: (Double, Double, Double)) -> Color {
+        #if canImport(UIKit)
+        return Color(uiColor: UIColor { traits in
+            let rgb = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1)
+        })
+        #elseif canImport(AppKit)
+        return Color(nsColor: NSColor(name: nil) { appearance in
+            let rgb = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+            return NSColor(red: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1)
+        })
+        #else
+        return Color(red: light.0, green: light.1, blue: light.2)
+        #endif
+    }
 }
 
 struct OyakonBackdrop: View {
@@ -51,24 +72,85 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     var nativeName: String { self == .arabic ? "العربية" : "English" }
 }
 
+enum AppAppearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+    func title(language: AppLanguage) -> String {
+        switch self {
+        case .system: return language == .arabic ? "تلقائي" : "System"
+        case .light: return language == .arabic ? "فاتح" : "Light"
+        case .dark: return language == .arabic ? "داكن" : "Dark"
+        }
+    }
+}
+
+enum AppAccent: String, CaseIterable, Identifiable {
+    case sakura, iris, sky, mint, amber, rose
+    var id: String { rawValue }
+    var color: Color {
+        switch self {
+        case .sakura: return Color(red: 0.72, green: 0.32, blue: 0.54)
+        case .iris: return Color(red: 0.47, green: 0.38, blue: 0.90)
+        case .sky: return Color(red: 0.10, green: 0.46, blue: 0.86)
+        case .mint: return Color(red: 0.10, green: 0.56, blue: 0.44)
+        case .amber: return Color(red: 0.72, green: 0.43, blue: 0.08)
+        case .rose: return Color(red: 0.84, green: 0.23, blue: 0.35)
+        }
+    }
+    func title(language: AppLanguage) -> String {
+        let ar = language == .arabic
+        switch self {
+        case .sakura: return ar ? "ساكورا" : "Sakura"
+        case .iris: return ar ? "بنفسجي" : "Iris"
+        case .sky: return ar ? "سماوي" : "Sky"
+        case .mint: return ar ? "نعناعي" : "Mint"
+        case .amber: return ar ? "كهرماني" : "Amber"
+        case .rose: return ar ? "وردي" : "Rose"
+        }
+    }
+}
+
 @MainActor
 final class AppSettings: ObservableObject {
+    private let defaults: UserDefaults
+    @Published var appearance: AppAppearance {
+        didSet { defaults.set(appearance.rawValue, forKey: "oyakon.appearance") }
+    }
+    @Published var accent: AppAccent {
+        didSet { defaults.set(accent.rawValue, forKey: "oyakon.accent") }
+    }
     @Published var language: AppLanguage {
-        didSet { UserDefaults.standard.set(language.rawValue, forKey: "anilandar.language") }
+        didSet { defaults.set(language.rawValue, forKey: "anilandar.language") }
     }
     @Published var provider: String {
-        didSet { UserDefaults.standard.set(provider, forKey: "anilandar.provider") }
+        didSet { defaults.set(provider, forKey: "anilandar.provider") }
     }
 
-    init() {
-        language = AppLanguage(rawValue: UserDefaults.standard.string(forKey: "anilandar.language") ?? "") ?? .arabic
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        appearance = AppAppearance(rawValue: defaults.string(forKey: "oyakon.appearance") ?? "") ?? .system
+        accent = AppAccent(rawValue: defaults.string(forKey: "oyakon.accent") ?? "") ?? .iris
+        language = AppLanguage(rawValue: defaults.string(forKey: "anilandar.language") ?? "") ?? .arabic
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments
         if let index = args.firstIndex(of: "-oyakon-preview-language"), index + 1 < args.count,
            let previewLanguage = AppLanguage(rawValue: args[index + 1]) { language = previewLanguage }
         #endif
-        let stored = UserDefaults.standard.string(forKey: "anilandar.provider")
+        let stored = defaults.string(forKey: "anilandar.provider")
         provider = ["hianime", "anime3rb", "anime_slayer", "animeify"].contains(stored ?? "") ? stored! : "hianime"
+        #if DEBUG
+        if let index = args.firstIndex(of: "-oyakon-preview-appearance"), index + 1 < args.count,
+           let value = AppAppearance(rawValue: args[index + 1]) { appearance = value }
+        if let index = args.firstIndex(of: "-oyakon-preview-accent"), index + 1 < args.count,
+           let value = AppAccent(rawValue: args[index + 1]) { accent = value }
+        #endif
     }
 
     func t(_ key: String) -> String { LocalizedCopy.text(key, language: language) }

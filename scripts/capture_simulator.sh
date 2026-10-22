@@ -116,4 +116,8 @@ capture_screen home en home-en.png
 capture_screen search en search-en.png
 capture_screen favorites en favorites-en.png
 capture_screen home en support-en.png -oyakon-preview-settings support
+capture_screen home en home-light.png -oyakon-preview-appearance light -oyakon-preview-accent sky
+capture_screen search en search-dark.png -oyakon-preview-appearance dark -oyakon-preview-accent mint
+capture_screen home en settings-light.png -oyakon-preview-settings preferences -oyakon-preview-appearance light -oyakon-preview-accent sky
+capture_screen home ar settings-dark-ar.png -oyakon-preview-settings preferences -oyakon-preview-appearance dark -oyakon-preview-accent sakura
 echo 'Saved real app splash, Home (Arabic/English), Search, Favorites and Support screenshots.'

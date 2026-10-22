@@ -14,16 +14,25 @@ final class AnimeDetailModel: ObservableObject {
 
     private let api = AnimeAPI()
     private var requestNumber = 0
+    private var loadNumber = 0
 
     func load(_ route: AnimeRoute) async {
+        loadNumber += 1
+        requestNumber += 1
+        let requestID = loadNumber
         loadingEpisodes = true
         episodes = []
         streams = []
         selected = nil
-        defer { loadingEpisodes = false }
+        defer { if requestID == loadNumber { loadingEpisodes = false } }
         do {
-            episodes = try await api.episodes(anime: route.anime, provider: route.provider)
-        } catch { hasError = true }
+            let items = try await api.episodes(anime: route.anime, provider: route.provider)
+            guard requestID == loadNumber, !Task.isCancelled else { return }
+            episodes = items
+        } catch {
+            guard requestID == loadNumber, !Task.isCancelled else { return }
+            hasError = true
+        }
     }
 
     func select(_ episode: Episode, route: AnimeRoute) async {
@@ -32,15 +41,16 @@ final class AnimeDetailModel: ObservableObject {
         selected = episode
         streams = []
         loadingStreams = true
+        hasError = false
         defer { if requestID == requestNumber { loadingStreams = false } }
         do {
             let links = try await api.streams(anime: route.anime, episode: episode,
                                               provider: route.provider)
-            guard requestID == requestNumber else { return }
+            guard requestID == requestNumber, !Task.isCancelled else { return }
             streams = links
             if links.isEmpty { hasError = true }
         } catch {
-            guard requestID == requestNumber else { return }
+            guard requestID == requestNumber, !Task.isCancelled else { return }
             hasError = true
         }
     }
@@ -52,15 +62,13 @@ struct AnimeDetailView: View {
     @EnvironmentObject private var favorites: FavoritesStore
     @StateObject private var model = AnimeDetailModel()
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var toast = ""
     @State private var showToast = false
     @State private var showPlayer = false
-    @State private var player: AVPlayer?
-    @State private var playerNote = ""
     @State private var playingStream: Stream?
     @State private var expandedSynopsis = false
-    @State private var playbackSession = UUID()
 
     private var favorite: Bool {
         favorites.isFavorite(route.anime, provider: route.provider)
@@ -73,7 +81,7 @@ struct AnimeDetailView: View {
                 VStack(alignment: .leading, spacing: 26) {
                     if let synopsis = route.anime.synopsis, !synopsis.isEmpty {
                         Button {
-                            withAnimation(.easeInOut(duration: 0.24)) { expandedSynopsis.toggle() }
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { expandedSynopsis.toggle() }
                         } label: {
                             VStack(alignment: .leading, spacing: 12) {
                                 Text(synopsis)
@@ -165,7 +173,10 @@ struct AnimeDetailView: View {
             Button(settings.t("close"), role: .cancel) {}
         } message: { Text(settings.t("requestError")) }
         .fullScreenCover(isPresented: $showPlayer, onDismiss: stopPlayback) {
-            playerScreen
+            if let stream = playingStream {
+                NativePlayerScreen(route: route, model: model, stream: stream)
+                    .environmentObject(settings)
+            }
         }
         .task(id: route.anime.id + "|" + route.provider) {
             await model.load(route)
@@ -259,7 +270,7 @@ struct AnimeDetailView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("\(settings.t("episode")) \(episode.display_num)")
                             .font(.subheadline.bold())
-                            .foregroundStyle(.white)
+                            .foregroundStyle(OyakonTheme.text)
                         if let name = episode.title, !name.isEmpty {
                             Text(name)
                                 .font(.caption)
@@ -272,7 +283,7 @@ struct AnimeDetailView: View {
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(active ? OyakonTheme.cyan : OyakonTheme.text)
                         .frame(width: 35, height: 35)
-                        .background(.white.opacity(0.06), in: Circle())
+                        .background(OyakonTheme.text.opacity(0.06), in: Circle())
                 }
                 .padding(16)
                 .contentShape(Rectangle())
@@ -295,7 +306,7 @@ struct AnimeDetailView: View {
                         }
                         .font(.caption.bold())
                     } else {
-                        Divider().overlay(.white.opacity(0.05))
+                        Divider().overlay(OyakonTheme.text.opacity(0.05))
                         Text(settings.t("quality")).font(.caption.weight(.medium))
                             .foregroundStyle(OyakonTheme.muted)
                         ForEach(model.streams) { link in
@@ -337,7 +348,7 @@ struct AnimeDetailView: View {
                     in: RoundedRectangle(cornerRadius: 22))
         .overlay {
             RoundedRectangle(cornerRadius: 22)
-                .stroke(active ? OyakonTheme.cyan.opacity(0.28) : .white.opacity(0.045))
+                .stroke(active ? OyakonTheme.cyan.opacity(0.28) : OyakonTheme.border)
         }
     }
 
@@ -383,78 +394,11 @@ struct AnimeDetailView: View {
             copy(stream)
             return
         }
-        stopPlayback()
-        let session = UUID()
-        playbackSession = session
         playingStream = stream
-        let item = AVPlayerItem(url: url)
-        player = AVPlayer(playerItem: item)
-        playerNote = ""
         showPlayer = true
-        // Explicit stalled-state feedback instead of a permanently black player.
-        Task {
-            try? await Task.sleep(for: .seconds(18))
-            guard showPlayer, playbackSession == session else { return }
-            if item.status == .failed || player?.timeControlStatus == .waitingToPlayAtSpecifiedRate {
-                playerNote = settings.t("playbackTip")
-            }
-        }
     }
 
     private func stopPlayback() {
-        playbackSession = UUID()
-        player?.pause()
-        player = nil
         playingStream = nil
-        playerNote = ""
-    }
-
-    private var playerScreen: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            VStack(spacing: 15) {
-                HStack {
-                    Button {
-                        showPlayer = false
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 16, weight: .semibold))
-                            .frame(width: 44, height: 44)
-                            .foregroundStyle(.white)
-                    }
-                    .buttonStyle(.glass)
-                    .accessibilityLabel(settings.t("close"))
-                    Spacer()
-                    if let stream = playingStream {
-                        Button {
-                            copy(stream)
-                        } label: {
-                            Image(systemName: "link").foregroundStyle(OyakonTheme.cyan)
-                                .frame(width: 44, height: 44)
-                        }
-                        .buttonStyle(.glass)
-                        .accessibilityLabel(settings.t("copyLink"))
-                    }
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                if let player {
-                    VideoPlayer(player: player)
-                        .onAppear { player.play() }
-                        .onDisappear { player.pause() }
-                } else {
-                    ProgressView()
-                }
-                if !playerNote.isEmpty {
-                    Text(playerNote)
-                        .font(.caption)
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(OyakonTheme.cyan)
-                        .padding(.horizontal, 25)
-                }
-            }
-            .padding(.bottom, 28)
-        }
-        .preferredColorScheme(.dark)
     }
 }
