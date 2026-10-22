@@ -126,6 +126,12 @@ final class AppSettings: ObservableObject {
     @Published var accent: AppAccent {
         didSet { defaults.set(accent.rawValue, forKey: "oyakon.accent") }
     }
+    @Published var useCustomAccent: Bool {
+        didSet { defaults.set(useCustomAccent, forKey: "oyakon.customAccentEnabled") }
+    }
+    @Published var customAccentHex: String {
+        didSet { defaults.set(customAccentHex, forKey: "oyakon.customAccentHex") }
+    }
     @Published var language: AppLanguage {
         didSet { defaults.set(language.rawValue, forKey: "anilandar.language") }
     }
@@ -137,6 +143,8 @@ final class AppSettings: ObservableObject {
         self.defaults = defaults
         appearance = AppAppearance(rawValue: defaults.string(forKey: "oyakon.appearance") ?? "") ?? .system
         accent = AppAccent(rawValue: defaults.string(forKey: "oyakon.accent") ?? "") ?? .iris
+        useCustomAccent = defaults.bool(forKey: "oyakon.customAccentEnabled")
+        customAccentHex = defaults.string(forKey: "oyakon.customAccentHex") ?? "8C76E8"
         language = AppLanguage(rawValue: defaults.string(forKey: "anilandar.language") ?? "") ?? .arabic
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments
@@ -151,6 +159,45 @@ final class AppSettings: ObservableObject {
         if let index = args.firstIndex(of: "-oyakon-preview-accent"), index + 1 < args.count,
            let value = AppAccent(rawValue: args[index + 1]) { accent = value }
         #endif
+    }
+
+    var customAccentColor: Color { Self.color(hex: customAccentHex) }
+
+    var accentColor: Color {
+        useCustomAccent ? customAccentColor : accent.color
+    }
+
+    func setCustomAccent(_ color: Color) {
+        #if canImport(UIKit)
+        let native = UIColor(color)
+        var r: CGFloat = 0
+        var g: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 0
+        guard native.getRed(&r, green: &g, blue: &b, alpha: &a) else { return }
+        #elseif canImport(AppKit)
+        guard let native = NSColor(color).usingColorSpace(.deviceRGB) else { return }
+        let r = native.redComponent
+        let g = native.greenComponent
+        let b = native.blueComponent
+        #else
+        return
+        #endif
+        func component(_ x: CGFloat) -> Int { min(255, max(0, Int((x * 255).rounded()))) }
+        customAccentHex = String(format: "%02X%02X%02X", component(r), component(g), component(b))
+        useCustomAccent = true
+    }
+
+    private static func color(hex: String) -> Color {
+        let clean = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        guard clean.count == 6, let value = UInt32(clean, radix: 16) else {
+            return Color(red: 0.55, green: 0.46, blue: 0.91)
+        }
+        return Color(
+            red: Double((value >> 16) & 0xFF) / 255,
+            green: Double((value >> 8) & 0xFF) / 255,
+            blue: Double(value & 0xFF) / 255
+        )
     }
 
     func t(_ key: String) -> String { LocalizedCopy.text(key, language: language) }
