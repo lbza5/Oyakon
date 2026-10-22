@@ -38,8 +38,8 @@ struct CoreChecks {
         let oldEpisodeJSON = """
         {"number":"ep1","display_num":1,"title":null}
         """.data(using: .utf8)!
-        precondition(try JSONDecoder().decode(Episode.self, from: oldEpisodeJSON).label == "1",
-                     "Older API responses must remain compatible")
+        let olderEpisode = try JSONDecoder().decode(Episode.self, from: oldEpisodeJSON)
+        precondition(olderEpisode.label == "1", "Older API responses must remain compatible")
         let settings = AppSettings(defaults: defaults)
         precondition(settings.appearance == .system && settings.accent == .iris)
         settings.appearance = .light
