@@ -17,7 +17,7 @@ struct LaunchExperience: View {
             ZStack {
                 OyakonTheme.background.ignoresSafeArea()
                 RadialGradient(
-                    colors: [settings.accent.color.opacity(colorScheme == .dark ? 0.17 : 0.08), .clear],
+                    colors: [settings.accentColor.opacity(colorScheme == .dark ? 0.17 : 0.08), .clear],
                     center: .center, startRadius: 8, endRadius: compact ? 230 : 380
                 )
                 .ignoresSafeArea()
@@ -86,16 +86,16 @@ struct LaunchExperience: View {
     private func emblem(size: CGFloat) -> some View {
         ZStack {
             Circle()
-                .fill(RadialGradient(colors: [settings.accent.color.opacity(0.2), .clear],
+                .fill(RadialGradient(colors: [settings.accentColor.opacity(0.2), .clear],
                                      center: .center, startRadius: size * 0.22, endRadius: size * 0.88))
                 .frame(width: size * 2, height: size * 2)
 
             if !reduceMotion {
                 Circle()
-                    .stroke(settings.accent.color.opacity(ringExpanded ? 0 : 0.5), lineWidth: 0.75)
+                    .stroke(settings.accentColor.opacity(ringExpanded ? 0 : 0.5), lineWidth: 0.75)
                     .frame(width: size * 1.18, height: size * 1.18)
                     .scaleEffect(ringExpanded ? 1.55 : 0.5)
-                LaunchOrbitalField(accent: settings.accent.color)
+                LaunchOrbitalField(accent: settings.accentColor)
                     .frame(width: size * 1.9, height: size * 1.9)
                     .opacity(portalRevealed ? 1 : 0)
                     .scaleEffect(portalRevealed ? 1 : 0.65)
@@ -103,8 +103,8 @@ struct LaunchExperience: View {
 
             Circle()
                 .trim(from: 0.03, to: portalRevealed || reduceMotion ? 0.97 : 0.03)
-                .stroke(AngularGradient(colors: [settings.accent.color.opacity(0.1),
-                    settings.accent.color.opacity(0.6), OyakonTheme.sakura.opacity(0.5), .clear],
+                .stroke(AngularGradient(colors: [settings.accentColor.opacity(0.1),
+                    settings.accentColor.opacity(0.6), OyakonTheme.sakura.opacity(0.5), .clear],
                     center: .center, startAngle: .degrees(0), endAngle: .degrees(360)),
                     style: StrokeStyle(lineWidth: 1, lineCap: .round))
                 .frame(width: size * 1.25, height: size * 1.25)
@@ -134,7 +134,7 @@ struct LaunchExperience: View {
                     RoundedRectangle(cornerRadius: size * 0.245, style: .continuous)
                         .strokeBorder(.white.opacity(colorScheme == .dark ? 0.2 : 0.45), lineWidth: 0.7)
                 }
-                .shadow(color: settings.accent.color.opacity(0.17), radius: 20, y: 10)
+                .shadow(color: settings.accentColor.opacity(0.17), radius: 20, y: 10)
                 .scaleEffect(portalRevealed || reduceMotion ? 1 : 0.44)
                 .rotation3DEffect(.degrees(portalRevealed || reduceMotion ? 0 : -48),
                                   axis: (x: 0.3, y: 1, z: -0.1), perspective: 0.45)
