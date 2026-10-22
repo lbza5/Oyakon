@@ -114,6 +114,17 @@ struct AnimeDetailView: View {
                     }
                     .foregroundStyle(OyakonTheme.text)
 
+                    if !model.loadingEpisodes, !model.episodes.isEmpty {
+                        HStack(spacing: 6) {
+                            Image(systemName: "info.circle.fill")
+                            Text(settings.language == .arabic
+                                ? "اختر حلقة لعرض المشغّلات والجودات المتوفرة."
+                                : "Choose an episode to see available players and qualities.")
+                        }
+                        .font(.caption)
+                        .foregroundStyle(OyakonTheme.muted)
+                    }
+
                     if model.loadingEpisodes {
                         ProgressView(settings.t("loadingEpisodes"))
                             .frame(maxWidth: .infinity, minHeight: 165)
@@ -263,15 +274,16 @@ struct AnimeDetailView: View {
                 Task { await model.select(episode, route: route) }
             } label: {
                 HStack(spacing: 12) {
-                    Text(String(format: "%02d", episode.display_num))
+                    Text(episode.label)
                         .font(.system(.title3, design: .rounded).weight(.semibold).monospacedDigit())
                         .foregroundStyle(active ? OyakonTheme.cyan : OyakonTheme.muted)
                         .frame(minWidth: 36, minHeight: 42)
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("\(settings.t("episode")) \(episode.display_num)")
+                        Text("\(settings.t("episode")) \(episode.label)")
                             .font(.subheadline.bold())
                             .foregroundStyle(OyakonTheme.text)
-                        if let name = episode.title, !name.isEmpty {
+                        if let name = episode.title, !name.isEmpty,
+                           name.localizedCaseInsensitiveCompare(route.anime.title_en) != .orderedSame {
                             Text(name)
                                 .font(.caption)
                                 .foregroundStyle(OyakonTheme.muted)
@@ -289,7 +301,7 @@ struct AnimeDetailView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(settings.t("episode")) \(episode.display_num)")
+            .accessibilityLabel("\(settings.t("episode")) \(episode.label)")
             .accessibilityAddTraits(active ? [.isSelected] : [])
 
             if active {
@@ -307,6 +319,14 @@ struct AnimeDetailView: View {
                         .font(.caption.bold())
                     } else {
                         Divider().overlay(OyakonTheme.text.opacity(0.05))
+                        HStack(spacing: 8) {
+                            Image(systemName: "film.stack")
+                            Text("\(settings.t("episode")) \(episode.label)")
+                            Spacer()
+                            Text(AppSource(rawValue: route.provider)?.title ?? route.provider)
+                        }
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(OyakonTheme.muted)
                         Text(settings.t("quality")).font(.caption.weight(.medium))
                             .foregroundStyle(OyakonTheme.muted)
                         ForEach(model.streams) { link in
