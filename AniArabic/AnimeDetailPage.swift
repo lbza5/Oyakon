@@ -394,17 +394,44 @@ struct AnimeDetailView: View {
     }
 
     private func openVLC(_ stream: Stream) {
-        var components = URLComponents()
-        components.scheme = "vlc-x-callback"
-        components.host = "x-callback-url"
-        components.path = "/stream"
-        components.queryItems = [URLQueryItem(name: "url", value: stream.playableURL)]
-        guard let url = components.url else {
-            copy(stream)
+        // VLC for iOS supports the documented x-callback stream action.
+        // The second URL form is a fallback for older VLC builds.
+        guard URL(string: stream.playableURL) != nil else {
+            showVLCFallback(stream)
             return
         }
-        openURL(url) { accepted in
-            if !accepted { copy(stream) }
+        var callback = URLComponents()
+        callback.scheme = "vlc-x-callback"
+        callback.host = "x-callback-url"
+        callback.path = "/stream"
+        callback.queryItems = [URLQueryItem(name: "url", value: stream.playableURL)]
+
+        var legacy = URLComponents()
+        legacy.scheme = "vlc"
+        legacy.path = "/stream"
+        legacy.queryItems = [URLQueryItem(name: "url", value: stream.playableURL)]
+        let candidates = [callback.url, legacy.url].compactMap { $0 }
+        let app = UIApplication.shared
+        guard let chosen = candidates.first(where: { app.canOpenURL($0) }) else {
+            showVLCFallback(stream)
+            return
+        }
+        app.open(chosen, options: [:]) { opened in
+            if !opened {
+                Task { @MainActor in showVLCFallback(stream) }
+            }
+        }
+    }
+
+    private func showVLCFallback(_ stream: Stream) {
+        UIPasteboard.general.string = stream.playableURL
+        toast = settings.language == .arabic
+            ? "تعذّر فتح VLC. نُسخ الرابط؛ افتحه من VLC ← الشبكة."
+            : "Couldn't launch VLC. Link copied; open it in VLC → Network."
+        withAnimation(.easeInOut(duration: 0.2)) { showToast = true }
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            withAnimation { showToast = false }
         }
     }
 
