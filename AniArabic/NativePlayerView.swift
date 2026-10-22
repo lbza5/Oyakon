@@ -286,7 +286,7 @@ struct NativePlayerScreen: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { playbackFooter }
         }
         .preferredColorScheme(.dark)
-        .tint(settings.accent.color)
+        .tint(settings.accentColor)
         .sheet(isPresented: $optionsPresented) { optionsSheet }
         .task {
             session.load(session.stream)
