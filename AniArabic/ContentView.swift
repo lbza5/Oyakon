@@ -2,11 +2,12 @@ import SwiftUI
 import UIKit
 
 private enum RootSection: String, CaseIterable {
-    case home, search, favorites
+    case home, search, categories, favorites
     var symbol: String {
         switch self {
         case .home: return "house"
         case .search: return "magnifyingglass"
+        case .categories: return "square.grid.2x2"
         case .favorites: return "heart"
         }
     }
@@ -21,6 +22,7 @@ struct ContentView: View {
     @State private var section: RootSection = .home
     @State private var homePath: [AnimeRoute] = []
     @State private var searchPath: [AnimeRoute] = []
+    @State private var categoriesPath: [AnimeRoute] = []
     @State private var favoritesPath: [AnimeRoute] = []
     @State private var showingSettings = false
     @State private var showingSupportPreview = false
@@ -41,6 +43,11 @@ struct ContentView: View {
                 navigationPage(.search)
             } label: {
                 Image(systemName: "magnifyingglass").accessibilityLabel(settings.t("search"))
+            }
+            Tab(value: RootSection.categories) {
+                navigationPage(.categories)
+            } label: {
+                Image(systemName: "square.grid.2x2.fill").accessibilityLabel(settings.t("categories"))
             }
             Tab(value: RootSection.favorites) {
                 navigationPage(.favorites)
@@ -75,7 +82,12 @@ struct ContentView: View {
             #endif
         }
         .task { await catalog.refresh(provider: settings.provider) }
-        .onChange(of: section) { _, _ in searchFocused = false }
+        .onChange(of: section) { _, newSection in
+            searchFocused = false
+            if newSection == .categories {
+                Task { await catalog.chooseGenre(catalog.selectedGenre, provider: settings.provider) }
+            }
+        }
         .onChange(of: settings.provider) { _, provider in
             catalog.invalidateSource()
             Task { await catalog.refresh(provider: provider) }
@@ -83,6 +95,8 @@ struct ContentView: View {
                 guard settings.provider == provider else { return }
                 if section == .search && !catalog.searchQuery.isEmpty {
                     await catalog.search(provider: provider)
+                } else if section == .categories {
+                    await catalog.chooseGenre(catalog.selectedGenre, provider: provider)
                 }
             }
         }
@@ -110,6 +124,7 @@ struct ContentView: View {
                         switch page {
                         case .home: homePage
                         case .search: searchPage
+                        case .categories: categoriesPage
                         case .favorites: favoritesPage
                         }
                     }
@@ -120,10 +135,10 @@ struct ContentView: View {
                 .scrollIndicators(.hidden)
                 .scrollDismissesKeyboard(.interactively)
                 .refreshable {
-                    if page == .search {
-                        await catalog.search(provider: settings.provider)
-                    } else {
-                        await catalog.refresh(provider: settings.provider)
+                    switch page {
+                    case .search: await catalog.search(provider: settings.provider)
+                    case .categories: await catalog.chooseGenre(catalog.selectedGenre, provider: settings.provider)
+                    case .home, .favorites: await catalog.refresh(provider: settings.provider)
                     }
                 }
             }
@@ -141,6 +156,7 @@ struct ContentView: View {
         switch page {
         case .home: return $homePath
         case .search: return $searchPath
+        case .categories: return $categoriesPath
         case .favorites: return $favoritesPath
         }
     }
@@ -334,6 +350,93 @@ struct ContentView: View {
                     .font(.subheadline.weight(.medium)).foregroundStyle(OyakonTheme.muted)
                 LazyVGrid(columns: grid, spacing: 24) {
                     ForEach(catalog.results) { anime in poster(anime, provider: settings.provider) }
+                }
+            }
+        }
+    }
+
+
+    // Genuine provider genres: each selection calls /browse with its own slug.
+    // Titles can belong to more than one genre, but the result sets are independent.
+    private var categoriesPage: some View {
+        VStack(alignment: .leading, spacing: 25) {
+            pageHeading(settings.t("categories"), subtitle: settings.t("genreInfo"))
+            if settings.provider != "hianime" {
+                emptyState(symbol: "square.grid.2x2",
+                           title: settings.t("genreOnlyHiAnime"),
+                           message: arabic
+                               ? "اختر HiAnime لعرض التصنيفات الصحيحة."
+                               : "Switch to HiAnime to browse real genres.")
+                Button(settings.t("switchHiAnime")) {
+                    settings.provider = "hianime"
+                }
+                .buttonStyle(.glassProminent)
+                .frame(maxWidth: .infinity)
+            } else {
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 9) {
+                        ForEach(Genre.all) { genre in
+                            let selected = catalog.selectedGenre == genre.id
+                            Button {
+                                guard !selected else { return }
+                                Task {
+                                    await catalog.chooseGenre(genre.id, provider: settings.provider)
+                                }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: genre.icon)
+                                        .font(.system(size: 13, weight: .semibold))
+                                    Text(settings.t(genre.id)).font(.subheadline.weight(.medium))
+                                }
+                                .foregroundStyle(selected ? settings.accent.color : OyakonTheme.text)
+                                .padding(.horizontal, 15).padding(.vertical, 11)
+                                .glassEffect(.regular.interactive(), in: .capsule)
+                                .overlay {
+                                    Capsule().strokeBorder(
+                                        selected ? settings.accent.color.opacity(0.7)
+                                                 : .white.opacity(0.06), lineWidth: 1)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                .scrollIndicators(.hidden)
+
+                if catalog.loadingCategory {
+                    VStack(spacing: 14) {
+                        ProgressView().controlSize(.large)
+                        Text(settings.t("loading"))
+                            .font(.subheadline).foregroundStyle(OyakonTheme.muted)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 220)
+                } else if catalog.categoryResults.isEmpty {
+                    emptyState(symbol: "film.stack",
+                               title: settings.t("emptyGenre"),
+                               message: arabic
+                                 ? "جرّب تصنيفاً آخر أو أعد تحميل النتائج."
+                                 : "Choose another genre or refresh to try again.")
+                    Button(settings.t("retry")) {
+                        Task { await catalog.chooseGenre(catalog.selectedGenre, provider: settings.provider) }
+                    }
+                    .buttonStyle(.glass)
+                    .frame(maxWidth: .infinity)
+                } else {
+                    HStack {
+                        Text(settings.t(catalog.selectedGenre))
+                            .font(.title2.weight(.bold))
+                        Spacer()
+                        Text("\(catalog.categoryResults.count)")
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(OyakonTheme.muted)
+                    }
+                    LazyVGrid(columns: grid, spacing: 24) {
+                        ForEach(catalog.categoryResults) { anime in
+                            poster(anime, provider: settings.provider)
+                        }
+                    }
                 }
             }
         }
