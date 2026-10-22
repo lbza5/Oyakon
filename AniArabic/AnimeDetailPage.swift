@@ -114,6 +114,17 @@ struct AnimeDetailView: View {
                     }
                     .foregroundStyle(OyakonTheme.text)
 
+                    if !model.loadingEpisodes, !model.episodes.isEmpty {
+                        HStack(spacing: 6) {
+                            Image(systemName: "info.circle.fill")
+                            Text(settings.language == .arabic
+                                ? "اختر حلقة لعرض المشغّلات والجودات المتوفرة."
+                                : "Choose an episode to see available players and qualities.")
+                        }
+                        .font(.caption)
+                        .foregroundStyle(OyakonTheme.muted)
+                    }
+
                     if model.loadingEpisodes {
                         ProgressView(settings.t("loadingEpisodes"))
                             .frame(maxWidth: .infinity, minHeight: 165)
@@ -263,19 +274,42 @@ struct AnimeDetailView: View {
                 Task { await model.select(episode, route: route) }
             } label: {
                 HStack(spacing: 12) {
-                    Text(String(format: "%02d", episode.display_num))
-                        .font(.system(.title3, design: .rounded).weight(.semibold).monospacedDigit())
-                        .foregroundStyle(active ? OyakonTheme.cyan : OyakonTheme.muted)
-                        .frame(minWidth: 36, minHeight: 42)
+                    if let imageURL = episode.thumbnailURL {
+                        AsyncImage(url: imageURL) { image in
+                            image.resizable().scaledToFill()
+                        } placeholder: {
+                            RoundedRectangle(cornerRadius: 11)
+                                .fill(OyakonTheme.raised)
+                                .overlay {
+                                    Image(systemName: "play.rectangle")
+                                        .foregroundStyle(OyakonTheme.muted)
+                                }
+                        }
+                        .frame(width: 74, height: 50)
+                        .clipShape(RoundedRectangle(cornerRadius: 11))
+                        .accessibilityHidden(true)
+                    } else {
+                        Text(episode.label)
+                            .font(.system(.title3, design: .rounded).weight(.semibold).monospacedDigit())
+                            .foregroundStyle(active ? OyakonTheme.cyan : OyakonTheme.muted)
+                            .frame(minWidth: 36, minHeight: 42)
+                    }
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("\(settings.t("episode")) \(episode.display_num)")
+                        Text("\(settings.t("episode")) \(episode.label)")
                             .font(.subheadline.bold())
                             .foregroundStyle(OyakonTheme.text)
-                        if let name = episode.title, !name.isEmpty {
+                        if let name = episode.title, !name.isEmpty,
+                           name.localizedCaseInsensitiveCompare(route.anime.title_en) != .orderedSame {
                             Text(name)
                                 .font(.caption)
                                 .foregroundStyle(OyakonTheme.muted)
-                                .lineLimit(1)
+                                .lineLimit(2)
+                        }
+                        if let duration = episode.duration, !duration.isEmpty,
+                           duration.lowercased() != "none" {
+                            Label(duration, systemImage: "clock")
+                                .font(.caption2)
+                                .foregroundStyle(OyakonTheme.muted)
                         }
                     }
                     Spacer()
@@ -289,7 +323,7 @@ struct AnimeDetailView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(settings.t("episode")) \(episode.display_num)")
+            .accessibilityLabel("\(settings.t("episode")) \(episode.label)")
             .accessibilityAddTraits(active ? [.isSelected] : [])
 
             if active {
@@ -307,6 +341,14 @@ struct AnimeDetailView: View {
                         .font(.caption.bold())
                     } else {
                         Divider().overlay(OyakonTheme.text.opacity(0.05))
+                        HStack(spacing: 8) {
+                            Image(systemName: "film.stack")
+                            Text("\(settings.t("episode")) \(episode.label)")
+                            Spacer()
+                            Text(AppSource(rawValue: route.provider)?.title ?? route.provider)
+                        }
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(OyakonTheme.muted)
                         Text(settings.t("quality")).font(.caption.weight(.medium))
                             .foregroundStyle(OyakonTheme.muted)
                         ForEach(model.streams) { link in
@@ -374,17 +416,45 @@ struct AnimeDetailView: View {
     }
 
     private func openVLC(_ stream: Stream) {
-        var components = URLComponents()
-        components.scheme = "vlc-x-callback"
-        components.host = "x-callback-url"
-        components.path = "/stream"
-        components.queryItems = [URLQueryItem(name: "url", value: stream.playableURL)]
-        guard let url = components.url else {
-            copy(stream)
+        // VLC for iOS supports the documented x-callback stream action.
+        // The second URL form is a fallback for older VLC builds.
+        guard URL(string: stream.playableURL) != nil else {
+            showVLCFallback(stream)
             return
         }
-        openURL(url) { accepted in
-            if !accepted { copy(stream) }
+        var callback = URLComponents()
+        callback.scheme = "vlc-x-callback"
+        callback.host = "x-callback-url"
+        callback.path = "/stream"
+        callback.queryItems = [URLQueryItem(name: "url", value: stream.playableURL)]
+
+        var legacy = URLComponents()
+        legacy.scheme = "vlc"
+        legacy.host = ""
+        legacy.path = "/stream"
+        legacy.queryItems = [URLQueryItem(name: "url", value: stream.playableURL)]
+        let candidates = [callback.url, legacy.url].compactMap { $0 }
+        let app = UIApplication.shared
+        guard let chosen = candidates.first(where: { app.canOpenURL($0) }) else {
+            showVLCFallback(stream)
+            return
+        }
+        app.open(chosen, options: [:]) { opened in
+            if !opened {
+                Task { @MainActor in showVLCFallback(stream) }
+            }
+        }
+    }
+
+    private func showVLCFallback(_ stream: Stream) {
+        UIPasteboard.general.string = stream.playableURL
+        toast = settings.language == .arabic
+            ? "تعذّر فتح VLC. نُسخ الرابط؛ افتحه من VLC ← الشبكة."
+            : "Couldn't launch VLC. Link copied; open it in VLC → Network."
+        withAnimation(.easeInOut(duration: 0.2)) { showToast = true }
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            withAnimation { showToast = false }
         }
     }
 

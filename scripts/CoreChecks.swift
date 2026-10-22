@@ -27,6 +27,19 @@ struct CoreChecks {
         precondition(migratedV1.records.count == 1, "v1 duplicate favorites must be repaired")
         precondition(anime.displayTitle(for: .arabic) == "مثال")
         precondition(anime.displayTitle(for: .english) == "Example")
+        let episodeJSON = """
+        {"number":"hi-episode-42","display_num":12,"display_label":"12.5","title":"A special",
+         "duration":"23m","thumbnail":"https://example.org/frame.jpg"}
+        """.data(using: .utf8)!
+        let decodedEpisode = try JSONDecoder().decode(Episode.self, from: episodeJSON)
+        precondition(decodedEpisode.label == "12.5", "Fractional episode labels must not truncate")
+        precondition(decodedEpisode.id == "hi-episode-42", "Source episode streaming ID must remain unchanged")
+        precondition(decodedEpisode.duration == "23m" && decodedEpisode.thumbnailURL != nil)
+        let oldEpisodeJSON = """
+        {"number":"ep1","display_num":1,"title":null}
+        """.data(using: .utf8)!
+        let olderEpisode = try JSONDecoder().decode(Episode.self, from: oldEpisodeJSON)
+        precondition(olderEpisode.label == "1", "Older API responses must remain compatible")
         let settings = AppSettings(defaults: defaults)
         precondition(settings.appearance == .system && settings.accent == .iris)
         settings.appearance = .light
@@ -56,6 +69,6 @@ struct CoreChecks {
             precondition(CarouselPosition.logicalIndex(page: 0, count: count) == count - 1)
             precondition(CarouselPosition.logicalIndex(page: count + 1, count: count) == 0)
         }
-        print("PASS: favorites migration/persistence, appearance/preset/custom accent persistence, carousel seam mapping, bilingual titles")
+        print("PASS: favorites migration/persistence, appearance/preset/custom accent persistence, carousel seam mapping, exact episode labels, bilingual titles")
     }
 }

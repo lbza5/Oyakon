@@ -128,4 +128,18 @@ APP_DATA="$(xcrun simctl get_app_container "$SIMULATOR_ID" com.anianime.arabic d
 cp "$APP_DATA/Documents/player-qa.json" artifacts/player-qa.json
 python3 -c 'import json; report=json.load(open("artifacts/player-qa.json")); print(report); assert report["passed"], "Native player did not advance the Apple HLS test stream"'
 capture_screen home en player-options.png -oyakon-preview-player -oyakon-preview-player-options -oyakon-skip-intro
-echo 'Saved real app splash, Home (Arabic/English), Search, Favorites and Support screenshots.'
+
+# Unlike the Apple sample stream above, this exercises real /search -> /episodes ->
+# /streams -> signed HLS relay -> AVPlayer on the iPhone simulator.
+capture_screen home en player-provider.png -oyakon-preview-player -oyakon-live-player -oyakon-player-smoke -oyakon-skip-intro
+sleep 43
+APP_DATA="$(xcrun simctl get_app_container "$SIMULATOR_ID" com.anianime.arabic data)"
+cp "$APP_DATA/Documents/player-qa.json" artifacts/player-provider-qa.json
+python3 - <<'PY'
+import json
+r=json.load(open("artifacts/player-provider-qa.json"))
+print("Real anime provider playback:",r)
+assert r.get("passed"), "Provider video did not actually advance >2 seconds inside AVPlayer"
+PY
+
+echo 'Saved OYAKON screens and verified reference + real-provider player playback.'

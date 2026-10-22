@@ -9,6 +9,7 @@ final class NativePlaybackSession: ObservableObject {
     @Published private(set) var stream: Stream
     @Published private(set) var isBuffering = true
     @Published private(set) var failed = false
+    @Published private(set) var errorDetails: String?
     @Published private(set) var finished = false
     @Published private(set) var audioOptions: [AVMediaSelectionOption] = []
     @Published private(set) var subtitleOptions: [AVMediaSelectionOption] = []
@@ -38,6 +39,7 @@ final class NativePlaybackSession: ObservableObject {
         let request = generation
         self.stream = stream
         failed = false
+        errorDetails = nil
         finished = false
         isBuffering = true
         audioOptions = []; subtitleOptions = []
@@ -46,6 +48,7 @@ final class NativePlaybackSession: ObservableObject {
         guard let url = URL(string: stream.playableURL),
               ["https", "http"].contains(url.scheme?.lowercased() ?? "") else {
             player.pause(); player.replaceCurrentItem(with: nil)
+            errorDetails = "The stream URL is invalid."
             failed = true; isBuffering = false; return
         }
         // HLS URLs already contain the proxy/header handling supplied by the API.
@@ -60,7 +63,11 @@ final class NativePlaybackSession: ObservableObject {
         observations.append(item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
             Task { @MainActor [weak self] in
                 guard let self, self.generation == request else { return }
-                if item.status == .failed { self.failed = true; self.isBuffering = false }
+                if item.status == .failed {
+                    self.errorDetails = item.error?.localizedDescription
+                    self.failed = true
+                    self.isBuffering = false
+                }
             }
         })
         observations.append(player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] player, _ in
@@ -80,6 +87,7 @@ final class NativePlaybackSession: ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.generation == request else { return }
+                self.errorDetails = item.error?.localizedDescription
                 self.failed = true; self.isBuffering = false
             }
         })
@@ -238,6 +246,8 @@ struct NativePlayerScreen: View {
     @State private var episodeTask: Task<Void, Never>?
     @State private var changingEpisode = false
     @State private var episodeChangeFailed = false
+    @State private var stalled = false
+    @State private var attemptedStreams: Set<String> = []
     @State private var pendingEpisode: Episode?
     @State private var currentEpisode: Episode?
     @State private var availableStreams: [Stream]
@@ -259,9 +269,17 @@ struct NativePlayerScreen: View {
             ZStack {
                 Color.black.ignoresSafeArea()
                 NativeVideoSurface(player: session.player)
-                if changingEpisode {
-                    ProgressView(settings.t("loading"))
-                        .padding(24).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+                if changingEpisode || (session.isBuffering && !session.failed && !stalled) {
+                    VStack(spacing: 13) {
+                        ProgressView().controlSize(.large)
+                            .tint(.white)
+                        Text(settings.t("loading"))
+                            .font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(22)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 19))
+                    .allowsHitTesting(false)
                 }
             }
             .navigationTitle(currentEpisode.map { "\(settings.t("episode")) \($0.display_num)" } ?? settings.t("play"))
@@ -327,6 +345,15 @@ struct NativePlayerScreen: View {
             }
             #endif
         }
+        .onChange(of: session.failed) { _, failed in
+            if failed { tryAlternateStream() }
+        }
+        .task(id: session.stream.id) {
+            stalled = false
+            do { try await Task.sleep(for: .seconds(18)) } catch { return }
+            guard !Task.isCancelled, !session.failed, session.isBuffering, !changingEpisode else { return }
+            if !tryAlternateStream() { stalled = true }
+        }
         .onDisappear {
             episodeTask?.cancel()
             session.stop()
@@ -335,16 +362,43 @@ struct NativePlayerScreen: View {
 
     private var playbackFooter: some View {
         VStack(spacing: 12) {
-            if session.failed || episodeChangeFailed {
-                HStack(spacing: 10) {
-                    Text(settings.t("streamUnavailable")).font(.caption)
-                    Button(settings.t("retry")) {
-                        if let pendingEpisode { loadEpisode(pendingEpisode) }
-                        else { session.load(session.stream, preservePosition: true, resumePlayback: true) }
+            if session.failed || episodeChangeFailed || stalled {
+                VStack(spacing: 9) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+                        Text(copy("تعذّر تشغيل الفيديو. جرّب خادماً أو جودة أخرى.",
+                                  "Playback could not start. Try another quality or server."))
+                            .font(.caption)
                     }
-                    .font(.caption.weight(.semibold))
+                    if let detail = session.errorDetails, !detail.isEmpty {
+                        Text(detail)
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.65))
+                            .lineLimit(2)
+                    }
+                    HStack {
+                        Button(settings.t("retry")) {
+                            stalled = false
+                            attemptedStreams = []
+                            if let pendingEpisode {
+                                loadEpisode(pendingEpisode)
+                            } else if let currentEpisode {
+                                // Fetch fresh signed HLS URLs on retry: older tokens can expire.
+                                loadEpisode(currentEpisode)
+                            } else {
+                                session.load(session.stream, preservePosition: false, resumePlayback: true)
+                            }
+                        }
+                        .font(.caption.weight(.semibold))
+                        Spacer()
+                        Button(copy("خيارات التشغيل", "Playback options")) {
+                            optionsPresented = true
+                        }
+                        .font(.caption.weight(.semibold))
+                    }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
+                .padding(.top, 6)
             }
             HStack(spacing: 24) {
                 Button { changeEpisode(offset: -1) } label: {
@@ -394,7 +448,9 @@ struct NativePlayerScreen: View {
                     Section(settings.t("quality")) {
                         ForEach(availableStreams) { stream in
                             Button {
-                                session.load(stream, preservePosition: true)
+                                stalled = false
+                                attemptedStreams = [stream.id]
+                                session.load(stream, preservePosition: true, resumePlayback: true)
                             } label: {
                                 HStack {
                                     Text(stream.name)
@@ -475,8 +531,22 @@ struct NativePlayerScreen: View {
             currentEpisode = next
             pendingEpisode = nil
             availableStreams = model.streams
+            attemptedStreams = [stream.id]
+            stalled = false
             session.load(stream)
         }
+    }
+
+    @discardableResult
+    private func tryAlternateStream() -> Bool {
+        attemptedStreams.insert(session.stream.id)
+        guard let alternative = availableStreams.first(where: { !attemptedStreams.contains($0.id) }) else {
+            return false
+        }
+        attemptedStreams.insert(alternative.id)
+        stalled = false
+        session.load(alternative, preservePosition: false, resumePlayback: true)
+        return true
     }
 
     private func copy(_ arabic: String, _ english: String) -> String {

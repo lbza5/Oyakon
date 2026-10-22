@@ -2,6 +2,7 @@
 from dataclasses import asdict
 from functools import lru_cache
 from html import unescape
+from decimal import Decimal, InvalidOperation
 from urllib.parse import quote, urljoin, urlparse, urlsplit
 import re
 import logging
@@ -11,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Query
 from src.providers.manager import ProviderManager
 from backend.hls_proxy import router as hls_router, playback_url
 
-app = FastAPI(title="Anilandar API", version="0.4.0")
+app = FastAPI(title="OYAKON API", version="0.5.0")
 app.include_router(hls_router)
 ALLOWED = {"anime3rb", "anime_slayer", "hianime", "animeify"}
 
@@ -116,26 +117,49 @@ def browse(provider: str = "hianime",
     return _enrich(provider, [asdict(a) for a in found[:limit]], url)
 
 
+def episode_display_label(raw, index: int) -> str:
+    """Preserve fractional/special episode labels instead of truncating 12.5 -> 12."""
+    if raw is None:
+        return str(index)
+    value = str(raw).strip()
+    if not value:
+        return str(index)
+    try:
+        parsed = Decimal(value)
+        if parsed.is_finite():
+            return format(parsed.normalize(), "f")
+    except (InvalidOperation, ValueError):
+        pass
+    # Labels such as 'SP1', 'OVA 2' are valid episode identifiers.
+    return value[:32]
+
+
 @app.get("/episodes")
 def episodes(provider: str, id: str):
-    """Normalize dataclass episodes: HiAnime sends display_num as text."""
     output = []
     for index, ep in enumerate(provider_for(provider).get_episodes(id) or [], 1):
         row = asdict(ep)
         raw = row.get("display_num")
+        row["display_label"] = episode_display_label(raw, index)
         try:
-            row["display_num"] = int(float(raw))
-        except (ValueError, TypeError, OverflowError):
+            row["display_num"] = int(Decimal(str(raw)))
+        except (InvalidOperation, ValueError, TypeError, OverflowError):
             row["display_num"] = index
         row["number"] = str(row.get("number") or index)
+        title = str(row.get("title") or "").strip()
+        row["title"] = unescape(re.sub(r"<[^>]*>", "", title))[:200] or None
+        duration = row.get("duration")
+        row["duration"] = str(duration).strip()[:40] if duration is not None else None
+        thumbnail = row.get("thumbnail")
+        row["thumbnail"] = str(thumbnail).strip() if isinstance(thumbnail, str) and thumbnail.startswith(("https://", "http://")) else None
         output.append(row)
     return output
 
 
 @app.get("/streams")
-def streams(provider: str, id: str, episode: str, type: str = "SERIES"):
+def streams(provider: str, id: str, episode: str, media_type: str = Query(default="SERIES", alias="type")):
     try:
-        data = provider_for(provider).get_streaming_servers(id, episode, type) or {}
+        data = provider_for(provider).get_streaming_servers(id, episode, media_type) or {}
     except Exception as exc:
         logging.exception("Stream extraction failed provider=%s anime=%s episode=%s", provider, id[:80], episode[:20])
         raise HTTPException(status_code=502,
