@@ -148,6 +148,10 @@ def episodes(provider: str, id: str):
         row["number"] = str(row.get("number") or index)
         title = str(row.get("title") or "").strip()
         row["title"] = unescape(re.sub(r"<[^>]*>", "", title))[:200] or None
+        duration = row.get("duration")
+        row["duration"] = str(duration).strip()[:40] if duration is not None else None
+        thumbnail = row.get("thumbnail")
+        row["thumbnail"] = str(thumbnail).strip() if isinstance(thumbnail, str) and thumbnail.startswith(("https://", "http://")) else None
         output.append(row)
     return output
 
