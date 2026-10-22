@@ -55,58 +55,28 @@ struct SettingsScreen: View {
                     .listRowBackground(OyakonTheme.surface)
 
                     Section {
-                        Picker(selection: $settings.appearance) {
-                            ForEach(AppAppearance.allCases) { appearance in
-                                Text(appearance.title(language: settings.language)).tag(appearance)
-                            }
+                        NavigationLink {
+                            AppearanceCustomizationView()
+                                .environmentObject(settings)
                         } label: {
-                            SettingsRowLabel(title: settings.t("appearance"),
-                                             symbol: "circle.lefthalf.filled",
-                                             color: settings.accentColor)
-                        }
-                        .pickerStyle(.menu)
-                        .accessibilityIdentifier("appearancePicker")
-
-                        VStack(alignment: .leading, spacing: 16) {
-                            Text(copy("لون التطبيق", "Accent color"))
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(OyakonTheme.text)
-                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 12) {
-                                ForEach(AppAccent.allCases) { accent in
-                                    accentButton(accent)
-                                }
-                            }
                             HStack(spacing: 12) {
-                                Image(systemName: "paintpalette.fill")
-                                    .font(.body)
-                                    .foregroundStyle(settings.accentColor)
-                                ColorPicker(
-                                    copy("لون مخصّص", "Custom color"),
-                                    selection: Binding(
-                                        get: { settings.customAccentColor },
-                                        set: { settings.setCustomAccent($0) }
-                                    ),
-                                    supportsOpacity: false
-                                )
-                                .font(.subheadline.weight(.medium))
-                                .accessibilityIdentifier("customAccentPicker")
-                                if settings.useCustomAccent {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(settings.accentColor)
-                                        .accessibilityLabel(copy("تم اختيار اللون المخصّص", "Custom color selected"))
+                                SettingsRowLabel(title: copy("تخصيص المظهر والألوان", "Customize appearance"),
+                                                 symbol: "paintpalette.fill",
+                                                 color: settings.accentColor)
+                                Spacer(minLength: 0)
+                                HStack(spacing: 4) {
+                                    Circle().fill(settings.accentColor).frame(width: 17, height: 17)
+                                    Text(settings.appearance.title(language: settings.language))
+                                        .font(.caption).foregroundStyle(OyakonTheme.muted)
                                 }
                             }
-                            .padding(.horizontal, 13)
-                            .padding(.vertical, 11)
-                            .background(OyakonTheme.raised.opacity(0.56),
-                                        in: RoundedRectangle(cornerRadius: 14))
                         }
-                        .padding(.vertical, 9)
+                        .accessibilityIdentifier("customizeAppearanceLink")
                     } header: {
-                        Text(copy("المظهر والألوان", "Appearance & color"))
+                        Text(copy("التخصيص", "Personalization"))
                     } footer: {
-                        Text(copy("اختر المظهر الفاتح أو الداكن، أو اتبع إعدادات جهازك. تُحفظ اختياراتك تلقائياً.",
-                                  "Choose light, dark, or your device appearance. Your preferences are saved automatically."))
+                        Text(copy("اضغط للدخول إلى إعدادات الوضع والألوان والمعاينة المباشرة.",
+                                  "Open to customize light, dark, system appearance and your app color."))
                     }
                     .listRowBackground(OyakonTheme.surface)
 
