@@ -38,6 +38,15 @@ struct CoreChecks {
         precondition(restored.language == .english && restored.provider == "anime3rb")
         settings.appearance = .dark
         precondition(AppSettings(defaults: defaults).appearance == .dark)
+        settings.setCustomAccent(.init(red: 0.2, green: 0.7, blue: 0.8))
+        precondition(settings.useCustomAccent, "Custom ColorPicker should switch active accent")
+        precondition(settings.customAccentHex.count == 6, "Custom accent needs 6-digit RGB")
+        let restoredCustom = AppSettings(defaults: defaults)
+        precondition(restoredCustom.useCustomAccent && restoredCustom.customAccentHex == settings.customAccentHex,
+                     "Custom accent must persist between launches")
+        settings.accent = .sakura
+        settings.useCustomAccent = false
+        precondition(!AppSettings(defaults: defaults).useCustomAccent, "Preset must remain selectable")
         for count in [0, 1] {
             precondition(CarouselPosition.logicalIndex(page: 0, count: count) == 0)
         }
@@ -47,6 +56,6 @@ struct CoreChecks {
             precondition(CarouselPosition.logicalIndex(page: 0, count: count) == count - 1)
             precondition(CarouselPosition.logicalIndex(page: count + 1, count: count) == 0)
         }
-        print("PASS: favorites migration/persistence, appearance/accent persistence, carousel seam mapping, bilingual titles")
+        print("PASS: favorites migration/persistence, appearance/preset/custom accent persistence, carousel seam mapping, bilingual titles")
     }
 }
