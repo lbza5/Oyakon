@@ -30,9 +30,9 @@ final class NativePlaybackSession: ObservableObject {
 
     init(stream: Stream) { self.stream = stream }
 
-    func load(_ stream: Stream, preservePosition: Bool = false) {
+    func load(_ stream: Stream, preservePosition: Bool = false, resumePlayback: Bool? = nil) {
         let oldPosition = player.currentTime().seconds
-        let shouldPlay = player.currentItem == nil || player.rate > 0
+        let shouldPlay = resumePlayback ?? (player.currentItem == nil || player.rate > 0)
         clearObservers()
         generation = UUID()
         let request = generation
@@ -288,7 +288,33 @@ struct NativePlayerScreen: View {
         .preferredColorScheme(.dark)
         .tint(settings.accent.color)
         .sheet(isPresented: $optionsPresented) { optionsSheet }
-        .task { session.load(session.stream) }
+        .task {
+            session.load(session.stream)
+            #if DEBUG
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("-oyakon-preview-player-options") {
+                optionsPresented = true
+            }
+            if args.contains("-oyakon-player-smoke") {
+                for _ in 0..<60 {
+                    do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                    if session.failed || session.player.currentTime().seconds > 2 { break }
+                }
+                guard !Task.isCancelled else { return }
+                let seconds = session.player.currentTime().seconds
+                let report: [String: Any] = [
+                    "passed": !session.failed && seconds.isFinite && seconds > 2,
+                    "playedSeconds": seconds.isFinite ? seconds : 0,
+                    "audioTracks": session.audioOptions.count,
+                    "subtitleTracks": session.subtitleOptions.count
+                ]
+                if let data = try? JSONSerialization.data(withJSONObject: report, options: .prettyPrinted),
+                   let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+                    try? data.write(to: directory.appendingPathComponent("player-qa.json"), options: .atomic)
+                }
+            }
+            #endif
+        }
         .onDisappear {
             episodeTask?.cancel()
             session.stop()
@@ -302,7 +328,7 @@ struct NativePlayerScreen: View {
                     Text(settings.t("streamUnavailable")).font(.caption)
                     Button(settings.t("retry")) {
                         if let pendingEpisode { loadEpisode(pendingEpisode) }
-                        else { session.load(session.stream, preservePosition: true) }
+                        else { session.load(session.stream, preservePosition: true, resumePlayback: true) }
                     }
                     .font(.caption.weight(.semibold))
                 }

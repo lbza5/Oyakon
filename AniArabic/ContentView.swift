@@ -24,6 +24,7 @@ struct ContentView: View {
     @State private var favoritesPath: [AnimeRoute] = []
     @State private var showingSettings = false
     @State private var showingSupportPreview = false
+    @State private var showingPlayerPreview = false
     @FocusState private var searchFocused: Bool
 
     private let grid = [GridItem(.adaptive(minimum: 145), spacing: 16)]
@@ -56,9 +57,15 @@ struct ContentView: View {
         .accentColor(settings.accent.color)
         .sheet(isPresented: $showingSettings) { SettingsScreen().environmentObject(settings) }
         .sheet(isPresented: $showingSupportPreview) { SupportScreen().environmentObject(settings) }
+        .fullScreenCover(isPresented: $showingPlayerPreview) {
+            #if DEBUG
+            PlayerPreview().environmentObject(settings)
+            #endif
+        }
         .onAppear {
             #if DEBUG
             let args = ProcessInfo.processInfo.arguments
+            showingPlayerPreview = args.contains("-oyakon-preview-player")
             if let index = args.firstIndex(of: "-oyakon-preview-tab"), index + 1 < args.count,
                let tab = RootSection(rawValue: args[index + 1]) { section = tab }
             if let index = args.firstIndex(of: "-oyakon-preview-settings"), index + 1 < args.count {
