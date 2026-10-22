@@ -39,8 +39,8 @@ private struct OyakonRootView: View {
         }
         .environment(\.layoutDirection, settings.language.direction)
         .preferredColorScheme(settings.appearance.colorScheme)
-        .tint(settings.accent.color)
-        .accentColor(settings.accent.color)
+        .tint(settings.accentColor)
+        .accentColor(settings.accentColor)
         .task(id: reduceMotion) {
             guard showLaunchExperience else { return }
             do {
