@@ -9,7 +9,8 @@ struct LoopingHero<Card: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var page = 1
-    @State private var dragging = false
+    @GestureState private var dragging = false
+    @State private var visible = true
     @State private var paused = false
 
     private var pages: [Anime] {
@@ -20,7 +21,7 @@ struct LoopingHero<Card: View>: View {
         guard items.count > 1 else { return 0 }
         return CarouselPosition.logicalIndex(page: page, count: items.count)
     }
-    private var autoplay: Bool { enabled && items.count > 1 && !paused && !dragging && !reduceMotion && !voiceOver }
+    private var autoplay: Bool { enabled && visible && items.count > 1 && !paused && !dragging && !reduceMotion && !voiceOver }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -32,8 +33,8 @@ struct LoopingHero<Card: View>: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(height: 440)
             .simultaneousGesture(DragGesture(minimumDistance: 10)
-                .onChanged { _ in dragging = true }
-                .onEnded { _ in dragging = false })
+                .updating($dragging) { _, state, _ in state = true })
+            .onScrollVisibilityChange(threshold: 0.3) { visible = $0 }
             HStack(spacing: 8) {
                 Spacer()
                 ForEach(items.indices, id: \.self) { index in

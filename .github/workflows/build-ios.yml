@@ -1,7 +1,7 @@
 name: Build unsigned iOS IPA
 on:
   push:
-    branches: [main, oyakon-liquid-glass-redesign]
+    branches: [main, oyakon-liquid-glass-redesign, codex/oyakon-v1.2]
   workflow_dispatch:
 
 permissions:

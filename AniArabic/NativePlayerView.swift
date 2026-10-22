@@ -111,7 +111,7 @@ final class NativePlaybackSession: ObservableObject {
                     if shouldPlay { self.player.play() }
                 }
             }
-        } else {
+        } else if !preservePosition || shouldPlay {
             player.play()
         }
     }
