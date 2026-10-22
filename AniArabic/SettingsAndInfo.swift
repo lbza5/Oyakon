@@ -36,7 +36,7 @@ struct SettingsScreen: View {
                                 Text(language.nativeName).tag(language)
                             }
                         } label: {
-                            SettingsRowLabel(title: settings.t("language"), symbol: "globe", color: settings.accent.color)
+                            SettingsRowLabel(title: settings.t("language"), symbol: "globe", color: settings.accentColor)
                         }
                         .accessibilityIdentifier("languagePicker")
                         Picker(selection: $settings.provider) {
@@ -46,7 +46,7 @@ struct SettingsScreen: View {
                         } label: {
                             SettingsRowLabel(title: settings.t("provider"),
                                              symbol: "dot.radiowaves.left.and.right",
-                                             color: settings.accent.color)
+                                             color: settings.accentColor)
                         }
                         .accessibilityIdentifier("settingsSourcePicker")
                     } header: {
@@ -62,7 +62,7 @@ struct SettingsScreen: View {
                         } label: {
                             SettingsRowLabel(title: settings.t("appearance"),
                                              symbol: "circle.lefthalf.filled",
-                                             color: settings.accent.color)
+                                             color: settings.accentColor)
                         }
                         .pickerStyle(.menu)
                         .accessibilityIdentifier("appearancePicker")
@@ -76,6 +76,30 @@ struct SettingsScreen: View {
                                     accentButton(accent)
                                 }
                             }
+                            HStack(spacing: 12) {
+                                Image(systemName: "paintpalette.fill")
+                                    .font(.body)
+                                    .foregroundStyle(settings.accentColor)
+                                ColorPicker(
+                                    copy("لون مخصّص", "Custom color"),
+                                    selection: Binding(
+                                        get: { settings.customAccentColor },
+                                        set: { settings.setCustomAccent($0) }
+                                    ),
+                                    supportsOpacity: false
+                                )
+                                .font(.subheadline.weight(.medium))
+                                .accessibilityIdentifier("customAccentPicker")
+                                if settings.useCustomAccent {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(settings.accentColor)
+                                        .accessibilityLabel(copy("تم اختيار اللون المخصّص", "Custom color selected"))
+                                }
+                            }
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 11)
+                            .background(OyakonTheme.raised.opacity(0.56),
+                                        in: RoundedRectangle(cornerRadius: 14))
                         }
                         .padding(.vertical, 9)
                     } header: {
@@ -92,7 +116,7 @@ struct SettingsScreen: View {
                                 .navigationTitle(settings.t("about"))
                                 .navigationBarTitleDisplayMode(.inline)
                         } label: {
-                            SettingsRowLabel(title: settings.t("about"), symbol: "info.circle.fill", color: settings.accent.color)
+                            SettingsRowLabel(title: settings.t("about"), symbol: "info.circle.fill", color: settings.accentColor)
                         }
                         NavigationLink {
                             SupportContent()
@@ -121,7 +145,7 @@ struct SettingsScreen: View {
                     .listRowBackground(OyakonTheme.surface)
                 }
                 .scrollContentBackground(.hidden)
-                .tint(settings.accent.color)
+                .tint(settings.accentColor)
             }
             .foregroundStyle(OyakonTheme.text)
             .navigationTitle(settings.t("settings"))
@@ -137,15 +161,16 @@ struct SettingsScreen: View {
         }
         .environment(\.layoutDirection, settings.language.direction)
         .preferredColorScheme(settings.appearance.colorScheme)
-        .tint(settings.accent.color)
+        .tint(settings.accentColor)
         .presentationDragIndicator(.visible)
     }
 
     private func accentButton(_ accent: AppAccent) -> some View {
-        let selected = settings.accent == accent
+        let selected = settings.accent == accent && !settings.useCustomAccent
         return Button {
             withAnimation(.easeInOut(duration: 0.2)) {
                 settings.accent = accent
+                settings.useCustomAccent = false
             }
         } label: {
             VStack(spacing: 8) {
@@ -235,7 +260,7 @@ struct AboutScreen: View {
         }
         .environment(\.layoutDirection, settings.language.direction)
         .preferredColorScheme(settings.appearance.colorScheme)
-        .tint(settings.accent.color)
+        .tint(settings.accentColor)
         .presentationDragIndicator(.visible)
     }
 }
@@ -253,7 +278,7 @@ private struct AboutContent: View {
                             .resizable().scaledToFit()
                             .frame(width: 126, height: 126)
                             .clipShape(RoundedRectangle(cornerRadius: 32))
-                            .shadow(color: settings.accent.color.opacity(0.20), radius: 32, y: 12)
+                            .shadow(color: settings.accentColor.opacity(0.20), radius: 32, y: 12)
                             .accessibilityHidden(true)
                         Text("OYAKON")
                             .font(.system(size: 35, weight: .bold, design: .rounded))
@@ -327,7 +352,7 @@ struct SupportScreen: View {
         }
         .environment(\.layoutDirection, settings.language.direction)
         .preferredColorScheme(settings.appearance.colorScheme)
-        .tint(settings.accent.color)
+        .tint(settings.accentColor)
         .presentationDragIndicator(.visible)
     }
 }
@@ -392,7 +417,7 @@ private struct SupportContent: View {
                                 .frame(maxWidth: .infinity, minHeight: 44)
                             }
                             .buttonStyle(.glassProminent)
-                            .tint(settings.accent.color)
+                            .tint(settings.accentColor)
                             .accessibilityIdentifier("kofiSupportButton")
                             Text(url.host.map { $0 + url.path } ?? "Ko-fi")
                                 .font(.caption)
