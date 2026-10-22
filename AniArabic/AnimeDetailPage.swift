@@ -274,10 +274,26 @@ struct AnimeDetailView: View {
                 Task { await model.select(episode, route: route) }
             } label: {
                 HStack(spacing: 12) {
-                    Text(episode.label)
-                        .font(.system(.title3, design: .rounded).weight(.semibold).monospacedDigit())
-                        .foregroundStyle(active ? OyakonTheme.cyan : OyakonTheme.muted)
-                        .frame(minWidth: 36, minHeight: 42)
+                    if let imageURL = episode.thumbnailURL {
+                        AsyncImage(url: imageURL) { image in
+                            image.resizable().scaledToFill()
+                        } placeholder: {
+                            RoundedRectangle(cornerRadius: 11)
+                                .fill(OyakonTheme.raised)
+                                .overlay {
+                                    Image(systemName: "play.rectangle")
+                                        .foregroundStyle(OyakonTheme.muted)
+                                }
+                        }
+                        .frame(width: 74, height: 50)
+                        .clipShape(RoundedRectangle(cornerRadius: 11))
+                        .accessibilityHidden(true)
+                    } else {
+                        Text(episode.label)
+                            .font(.system(.title3, design: .rounded).weight(.semibold).monospacedDigit())
+                            .foregroundStyle(active ? OyakonTheme.cyan : OyakonTheme.muted)
+                            .frame(minWidth: 36, minHeight: 42)
+                    }
                     VStack(alignment: .leading, spacing: 5) {
                         Text("\(settings.t("episode")) \(episode.label)")
                             .font(.subheadline.bold())
@@ -287,7 +303,13 @@ struct AnimeDetailView: View {
                             Text(name)
                                 .font(.caption)
                                 .foregroundStyle(OyakonTheme.muted)
-                                .lineLimit(1)
+                                .lineLimit(2)
+                        }
+                        if let duration = episode.duration, !duration.isEmpty,
+                           duration.lowercased() != "none" {
+                            Label(duration, systemImage: "clock")
+                                .font(.caption2)
+                                .foregroundStyle(OyakonTheme.muted)
                         }
                     }
                     Spacer()
