@@ -25,10 +25,16 @@ struct Anime: Codable, Identifiable, Hashable {
 }
 
 struct Episode: Codable, Hashable, Identifiable {
+    // number is the provider's streaming identifier, NOT the label users should see.
     let number: String
     let display_num: Int
+    let display_label: String?
     let title: String?
     var id: String { number }
+    var label: String {
+        let exact = (display_label ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return exact.isEmpty ? String(display_num) : exact
+    }
 }
 
 struct Stream: Codable, Hashable, Identifiable {
