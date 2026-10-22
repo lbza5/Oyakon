@@ -430,6 +430,7 @@ struct AnimeDetailView: View {
 
         var legacy = URLComponents()
         legacy.scheme = "vlc"
+        legacy.host = ""
         legacy.path = "/stream"
         legacy.queryItems = [URLQueryItem(name: "url", value: stream.playableURL)]
         let candidates = [callback.url, legacy.url].compactMap { $0 }
