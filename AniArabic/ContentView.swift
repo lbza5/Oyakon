@@ -60,8 +60,8 @@ struct ContentView: View {
         .labelStyle(.iconOnly)
         .environment(\.layoutDirection, settings.language.direction)
         .preferredColorScheme(settings.appearance.colorScheme)
-        .tint(settings.accent.color)
-        .accentColor(settings.accent.color)
+        .tint(settings.accentColor)
+        .accentColor(settings.accentColor)
         .sheet(isPresented: $showingSettings) { SettingsScreen().environmentObject(settings) }
         .sheet(isPresented: $showingSupportPreview) { SupportScreen().environmentObject(settings) }
         .fullScreenCover(isPresented: $showingPlayerPreview) {
@@ -388,12 +388,12 @@ struct ContentView: View {
                                         .font(.system(size: 13, weight: .semibold))
                                     Text(settings.t(genre.id)).font(.subheadline.weight(.medium))
                                 }
-                                .foregroundStyle(selected ? settings.accent.color : OyakonTheme.text)
+                                .foregroundStyle(selected ? settings.accentColor : OyakonTheme.text)
                                 .padding(.horizontal, 15).padding(.vertical, 11)
                                 .glassEffect(.regular.interactive(), in: .capsule)
                                 .overlay {
                                     Capsule().strokeBorder(
-                                        selected ? settings.accent.color.opacity(0.7)
+                                        selected ? settings.accentColor.opacity(0.7)
                                                  : .white.opacity(0.06), lineWidth: 1)
                                 }
                             }
