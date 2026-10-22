@@ -380,8 +380,14 @@ struct NativePlayerScreen: View {
                         Button(settings.t("retry")) {
                             stalled = false
                             attemptedStreams = []
-                            if let pendingEpisode { loadEpisode(pendingEpisode) }
-                            else { session.load(session.stream, preservePosition: false, resumePlayback: true) }
+                            if let pendingEpisode {
+                                loadEpisode(pendingEpisode)
+                            } else if let currentEpisode {
+                                // Fetch fresh signed HLS URLs on retry: older tokens can expire.
+                                loadEpisode(currentEpisode)
+                            } else {
+                                session.load(session.stream, preservePosition: false, resumePlayback: true)
+                            }
                         }
                         .font(.caption.weight(.semibold))
                         Spacer()
