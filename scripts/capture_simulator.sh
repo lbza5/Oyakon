@@ -114,6 +114,8 @@ capture_screen() {
 capture_screen home ar home-ar.png
 capture_screen home en home-en.png
 capture_screen search en search-en.png
+capture_screen categories en categories-en.png
+capture_screen categories ar categories-ar.png
 capture_screen favorites en favorites-en.png
 capture_screen home en support-en.png -oyakon-preview-settings support
 capture_screen home en home-light.png -oyakon-preview-appearance light -oyakon-preview-accent sky
