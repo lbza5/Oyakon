@@ -295,11 +295,12 @@ struct AnimeDetailView: View {
                             .frame(minWidth: 36, minHeight: 42)
                     }
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("\(settings.t("episode")) \(episode.localizedLabel(for: settings.language))")
+                        Text(episode.displayHeading(for: settings.language))
                             .font(.subheadline.bold())
                             .foregroundStyle(OyakonTheme.text)
                         if let name = episode.localizedTitle(for: settings.language), !name.isEmpty,
-                           name.localizedCaseInsensitiveCompare(route.anime.title_en) != .orderedSame {
+                           name.localizedCaseInsensitiveCompare(route.anime.title_en) != .orderedSame,
+                           name != episode.displayHeading(for: settings.language) {
                             Text(name)
                                 .font(.caption)
                                 .foregroundStyle(OyakonTheme.muted)
@@ -323,7 +324,7 @@ struct AnimeDetailView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-             .accessibilityLabel("\(settings.t("episode")) \(episode.localizedLabel(for: settings.language))")
+             .accessibilityLabel(episode.displayHeading(for: settings.language))
             .accessibilityAddTraits(active ? [.isSelected] : [])
 
             if active {
@@ -343,7 +344,7 @@ struct AnimeDetailView: View {
                         Divider().overlay(OyakonTheme.text.opacity(0.05))
                         HStack(spacing: 8) {
                             Image(systemName: "film.stack")
-                            Text("\(settings.t("episode")) \(episode.localizedLabel(for: settings.language))")
+                            Text(episode.displayHeading(for: settings.language))
                             Spacer()
                             Text(AppSource(rawValue: route.provider)?.title ?? route.provider)
                         }
