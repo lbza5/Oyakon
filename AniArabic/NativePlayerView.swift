@@ -247,6 +247,7 @@ struct NativePlayerScreen: View {
     @State private var changingEpisode = false
     @State private var episodeChangeFailed = false
     @State private var stalled = false
+    @State private var delayedSpinner = false
     @State private var attemptedStreams: Set<String> = []
     @State private var pendingEpisode: Episode?
     @State private var currentEpisode: Episode?
@@ -269,7 +270,7 @@ struct NativePlayerScreen: View {
             ZStack {
                 Color.black.ignoresSafeArea()
                 NativeVideoSurface(player: session.player)
-                if changingEpisode || (session.isBuffering && !session.failed && !stalled) {
+                if changingEpisode || (delayedSpinner && !session.failed && !stalled) {
                     VStack(spacing: 13) {
                         ProgressView().controlSize(.large)
                             .tint(.white)
@@ -282,7 +283,7 @@ struct NativePlayerScreen: View {
                     .allowsHitTesting(false)
                 }
             }
-            .navigationTitle(currentEpisode.map { "\(settings.t("episode")) \($0.display_num)" } ?? settings.t("play"))
+            .navigationTitle(currentEpisode.map { "\(settings.t("episode")) \($0.localizedLabel(for: settings.language))" } ?? settings.t("play"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.black, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
@@ -344,6 +345,15 @@ struct NativePlayerScreen: View {
                 }
             }
             #endif
+        }
+        .task(id: session.isBuffering) {
+            guard session.isBuffering else {
+                delayedSpinner = false
+                return
+            }
+            // Do not flash a blocking spinner on each normal HLS rebuffer.
+            do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
+            if !Task.isCancelled && session.isBuffering { delayedSpinner = true }
         }
         .onChange(of: session.failed) { _, failed in
             if failed { tryAlternateStream() }
@@ -408,7 +418,8 @@ struct NativePlayerScreen: View {
                 .accessibilityLabel(copy("الحلقة السابقة", "Previous episode"))
                 .disabled(changingEpisode || episodeIndex == nil || episodeIndex == 0)
                 Spacer(minLength: 0)
-                Text(session.stream.name).font(.caption.weight(.medium)).lineLimit(1)
+                Text(session.stream.localizedName(for: settings.language))
+                    .font(.caption.weight(.medium)).lineLimit(1)
                 Spacer(minLength: 0)
                 Button { changeEpisode(offset: 1) } label: {
                     Image(systemName: "forward.end.fill")
@@ -453,7 +464,7 @@ struct NativePlayerScreen: View {
                                 session.load(stream, preservePosition: true, resumePlayback: true)
                             } label: {
                                 HStack {
-                                    Text(stream.name)
+                                    Text(stream.localizedName(for: settings.language))
                                     Spacer()
                                     if stream.id == session.stream.id { Image(systemName: "checkmark") }
                                 }
