@@ -41,7 +41,7 @@ struct CoreChecks {
         let olderEpisode = try JSONDecoder().decode(Episode.self, from: oldEpisodeJSON)
         precondition(olderEpisode.label == "1", "Older API responses must remain compatible")
         let settings = AppSettings(defaults: defaults)
-        precondition(settings.appearance == .system && settings.accent == .iris)
+        precondition(settings.appearance == .system && settings.accent == .rose)
         settings.appearance = .light
         settings.accent = .mint
         settings.language = .english
