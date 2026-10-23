@@ -77,6 +77,16 @@ struct Stream: Codable, Hashable, Identifiable {
     let playback_url: String?
     var id: String { url }
     var playableURL: String { playback_url?.isEmpty == false ? playback_url! : url }
+
+    func localizedName(for language: AppLanguage) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard language == .english && trimmed.containsArabic else { return trimmed }
+        let digits = trimmed.filter { $0.isASCII && $0.isNumber }
+        if trimmed.contains("عالية") || trimmed.contains("عالي") { return "High quality" }
+        if trimmed.contains("متوسطة") { return "Medium quality" }
+        if trimmed.contains("منخفضة") { return "Low quality" }
+        return digits.isEmpty ? "Auto" : digits + "p"
+    }
 }
 
 struct AnimeRoute: Hashable {
