@@ -40,6 +40,19 @@ struct CoreChecks {
         """.data(using: .utf8)!
         let olderEpisode = try JSONDecoder().decode(Episode.self, from: oldEpisodeJSON)
         precondition(olderEpisode.label == "1", "Older API responses must remain compatible")
+        let arabicEpisode = try JSONDecoder().decode(Episode.self, from:
+            """
+            {"number":"last","display_num":24,"display_label":"الحلقة الأخيرة","title":"الحلقة الأخيرة"}
+            """.data(using: .utf8)!)
+        precondition(arabicEpisode.localizedLabel(for: .arabic) == "الحلقة الأخيرة")
+        precondition(arabicEpisode.localizedLabel(for: .english) == "Final")
+        precondition(arabicEpisode.localizedTitle(for: .english) == nil,
+                     "English UI must not leak provider-only Arabic episode metadata")
+        precondition(arabicEpisode.localizedTitle(for: .arabic) == "الحلقة الأخيرة")
+        let server = Stream(name: "جودة عالية", url: "https://example.org/video.m3u8",
+                            headers: nil, playback_url: nil)
+        precondition(server.localizedName(for: .english) == "High quality")
+        precondition(server.localizedName(for: .arabic) == "جودة عالية")
         let settings = AppSettings(defaults: defaults)
         precondition(settings.appearance == .system && settings.accent == .rose)
         settings.appearance = .light
@@ -69,6 +82,6 @@ struct CoreChecks {
             precondition(CarouselPosition.logicalIndex(page: 0, count: count) == count - 1)
             precondition(CarouselPosition.logicalIndex(page: count + 1, count: count) == 0)
         }
-        print("PASS: favorites migration/persistence, appearance/preset/custom accent persistence, carousel seam mapping, exact episode labels, bilingual titles")
+        print("PASS: favorites migration/persistence, appearance/preset/custom accent persistence, carousel seam mapping, exact episode labels, no Arabic leaks in English mode, bilingual titles")
     }
 }
