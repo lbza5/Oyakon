@@ -41,6 +41,47 @@ struct Episode: Codable, Hashable, Identifiable {
         let exact = (display_label ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return exact.isEmpty ? String(display_num) : exact
     }
+
+    /// Provider metadata is not guaranteed to match the selected app language.
+    /// Never display untranslated Arabic provider strings while English is selected.
+    func localizedLabel(for language: AppLanguage) -> String {
+        let raw = label
+        guard language == .english, raw.containsArabic else { return raw }
+        if raw.contains("الأخيرة") { return "Final" }
+        if raw.contains("خاصة") { return "Special" }
+        let numeric = raw.filter { $0.isASCII && ($0.isNumber || $0 == ".") }
+        return numeric.isEmpty ? String(display_num) : numeric
+    }
+
+    func displayHeading(for language: AppLanguage) -> String {
+        let translated = localizedLabel(for: language)
+        if language == .english {
+            if translated == "Final" { return "Final Episode" }
+            if translated == "Special" { return "Special Episode" }
+            return "Episode " + translated
+        }
+        // Providers sometimes already supply an entire Arabic episode heading.
+        if translated.contains("الحلقة") || translated.contains("حلقة ") {
+            return translated
+        }
+        return "الحلقة " + translated
+    }
+
+    func localizedTitle(for language: AppLanguage) -> String? {
+        guard let title, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        if language == .english && title.containsArabic { return nil }
+        return title
+    }
+}
+
+extension String {
+    var containsArabic: Bool {
+        unicodeScalars.contains { (0x0600...0x06FF).contains($0.value)
+            || (0x0750...0x077F).contains($0.value)
+            || (0x08A0...0x08FF).contains($0.value)
+            || (0xFB50...0xFDFF).contains($0.value)
+            || (0xFE70...0xFEFF).contains($0.value) }
+    }
 }
 
 struct Stream: Codable, Hashable, Identifiable {
@@ -50,6 +91,16 @@ struct Stream: Codable, Hashable, Identifiable {
     let playback_url: String?
     var id: String { url }
     var playableURL: String { playback_url?.isEmpty == false ? playback_url! : url }
+
+    func localizedName(for language: AppLanguage) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard language == .english && trimmed.containsArabic else { return trimmed }
+        let digits = trimmed.filter { $0.isASCII && $0.isNumber }
+        if trimmed.contains("عالية") || trimmed.contains("عالي") { return "High quality" }
+        if trimmed.contains("متوسطة") { return "Medium quality" }
+        if trimmed.contains("منخفضة") { return "Low quality" }
+        return digits.isEmpty ? "Auto" : digits + "p"
+    }
 }
 
 struct AnimeRoute: Hashable {

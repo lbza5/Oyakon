@@ -16,9 +16,28 @@ struct LaunchExperience: View {
             let emblemSize: CGFloat = compact ? 112 : 154
             ZStack {
                 OyakonTheme.background.ignoresSafeArea()
+                Image("LaunchArtwork")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .blur(radius: compact ? 11 : 15)
+                    .scaleEffect(portalRevealed || reduceMotion ? 1.02 : 1.15)
+                    .opacity(portalRevealed || reduceMotion ? 0.76 : 0.14)
+                    .clipped()
+                    .accessibilityHidden(true)
+                LinearGradient(
+                    stops: [
+                        .init(color: Color(red: 0.04, green: 0.02, blue: 0.055).opacity(0.67), location: 0),
+                        .init(color: Color(red: 0.07, green: 0.013, blue: 0.035).opacity(0.69), location: 0.47),
+                        .init(color: .black.opacity(0.93), location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea()
                 RadialGradient(
-                    colors: [settings.accentColor.opacity(colorScheme == .dark ? 0.17 : 0.08), .clear],
-                    center: .center, startRadius: 8, endRadius: compact ? 230 : 380
+                    colors: [settings.accentColor.opacity(0.19), .clear],
+                    center: .center, startRadius: 8, endRadius: compact ? 200 : 340
                 )
                 .ignoresSafeArea()
 
@@ -40,13 +59,24 @@ struct LaunchExperience: View {
                         .environment(\.layoutDirection, .leftToRight)
                         Text(settings.t("tagline"))
                             .font(.subheadline)
-                            .foregroundStyle(OyakonTheme.muted)
+                            .foregroundStyle(.white.opacity(0.83))
                             .multilineTextAlignment(.center)
                             .opacity(wordmarkRevealed || reduceMotion ? 1 : 0)
                             .offset(y: wordmarkRevealed || reduceMotion ? 0 : 6)
                             .animation(reduceMotion ? nil : .easeOut(duration: 0.55).delay(0.2),
                                        value: wordmarkRevealed)
                     }
+                    VStack(spacing: 12) {
+                        Capsule()
+                            .fill(LinearGradient(colors: [.white.opacity(0.12), settings.accentColor, .white.opacity(0.12)],
+                                                 startPoint: .leading, endPoint: .trailing))
+                            .frame(width: wordmarkRevealed || reduceMotion ? 84 : 4, height: 2)
+                        Text(settings.language == .arabic ? "عالم جديد ينتظرك" : "A NEW WORLD AWAITS")
+                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                            .tracking(settings.language == .english ? 2.8 : 0)
+                            .foregroundStyle(.white.opacity(0.68))
+                    }
+                    .opacity(wordmarkRevealed || reduceMotion ? 1 : 0)
                 }
                 .padding(.horizontal, 24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
