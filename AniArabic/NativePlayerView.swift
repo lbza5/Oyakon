@@ -283,7 +283,7 @@ struct NativePlayerScreen: View {
                     .allowsHitTesting(false)
                 }
             }
-            .navigationTitle(currentEpisode.map { "\(settings.t("episode")) \($0.localizedLabel(for: settings.language))" } ?? settings.t("play"))
+            .navigationTitle(currentEpisode.map { $0.displayHeading(for: settings.language) } ?? settings.t("play"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.black, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
