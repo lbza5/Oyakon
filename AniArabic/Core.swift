@@ -41,6 +41,33 @@ struct Episode: Codable, Hashable, Identifiable {
         let exact = (display_label ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return exact.isEmpty ? String(display_num) : exact
     }
+
+    /// Provider metadata is not guaranteed to match the selected app language.
+    /// Never display untranslated Arabic provider strings while English is selected.
+    func localizedLabel(for language: AppLanguage) -> String {
+        let raw = label
+        guard language == .english, raw.containsArabic else { return raw }
+        if raw.contains("الأخيرة") { return "Final" }
+        if raw.contains("خاصة") { return "Special" }
+        let numeric = raw.filter { $0.isASCII && ($0.isNumber || $0 == ".") }
+        return numeric.isEmpty ? String(display_num) : numeric
+    }
+
+    func localizedTitle(for language: AppLanguage) -> String? {
+        guard let title, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        if language == .english && title.containsArabic { return nil }
+        return title
+    }
+}
+
+extension String {
+    var containsArabic: Bool {
+        unicodeScalars.contains { (0x0600...0x06FF).contains($0.value)
+            || (0x0750...0x077F).contains($0.value)
+            || (0x08A0...0x08FF).contains($0.value)
+            || (0xFB50...0xFDFF).contains($0.value)
+            || (0xFE70...0xFEFF).contains($0.value) }
+    }
 }
 
 struct Stream: Codable, Hashable, Identifiable {
