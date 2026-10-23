@@ -61,7 +61,6 @@ struct AnimeDetailView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var favorites: FavoritesStore
     @StateObject private var model = AnimeDetailModel()
-    @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var toast = ""
@@ -84,7 +83,8 @@ struct AnimeDetailView: View {
                             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { expandedSynopsis.toggle() }
                         } label: {
                             VStack(alignment: .leading, spacing: 12) {
-                                Text(synopsis)
+                                Text(settings.language == .english && synopsis.containsArabic
+                                      ? "Synopsis not available in English." : synopsis)
                                     .font(.subheadline)
                                     .lineSpacing(5)
                                     .foregroundStyle(OyakonTheme.muted)
@@ -289,16 +289,16 @@ struct AnimeDetailView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 11))
                         .accessibilityHidden(true)
                     } else {
-                        Text(episode.label)
+                        Text(episode.localizedLabel(for: settings.language))
                             .font(.system(.title3, design: .rounded).weight(.semibold).monospacedDigit())
                             .foregroundStyle(active ? OyakonTheme.cyan : OyakonTheme.muted)
                             .frame(minWidth: 36, minHeight: 42)
                     }
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("\(settings.t("episode")) \(episode.label)")
+                        Text("\(settings.t("episode")) \(episode.localizedLabel(for: settings.language))")
                             .font(.subheadline.bold())
                             .foregroundStyle(OyakonTheme.text)
-                        if let name = episode.title, !name.isEmpty,
+                        if let name = episode.localizedTitle(for: settings.language), !name.isEmpty,
                            name.localizedCaseInsensitiveCompare(route.anime.title_en) != .orderedSame {
                             Text(name)
                                 .font(.caption)
@@ -323,7 +323,7 @@ struct AnimeDetailView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(settings.t("episode")) \(episode.label)")
+             .accessibilityLabel("\(settings.t("episode")) \(episode.localizedLabel(for: settings.language))")
             .accessibilityAddTraits(active ? [.isSelected] : [])
 
             if active {
@@ -343,7 +343,7 @@ struct AnimeDetailView: View {
                         Divider().overlay(OyakonTheme.text.opacity(0.05))
                         HStack(spacing: 8) {
                             Image(systemName: "film.stack")
-                            Text("\(settings.t("episode")) \(episode.label)")
+                            Text("\(settings.t("episode")) \(episode.localizedLabel(for: settings.language))")
                             Spacer()
                             Text(AppSource(rawValue: route.provider)?.title ?? route.provider)
                         }
@@ -365,19 +365,19 @@ struct AnimeDetailView: View {
                                         .foregroundStyle(OyakonTheme.background)
                                 }
                                 .buttonStyle(.plain)
-                                HStack(spacing: 8) {
-                                    Button { openVLC(link) } label: {
-                                        Label(settings.t("openVLC"), systemImage: "play.rectangle.on.rectangle")
-                                    }
-                                    Button { copy(link) } label: {
-                                        Label(settings.t("copyLink"), systemImage: "link")
-                                    }
-                                }
-                                .font(.caption.bold())
-                                .buttonStyle(.bordered)
+                                // One first-party playback path: no external VLC dependency.
+                                // Quality/server selection remains in the native AVKit player.
+                                Text(settings.language == .arabic
+                                     ? "يمكنك تغيير الجودة والسرعة والصوت من إعدادات المشغّل."
+                                     : "Change quality, speed and audio in the player settings.")
+                                    .font(.caption2)
+                                    .foregroundStyle(OyakonTheme.muted)
+                                    .multilineTextAlignment(.leading)
                             }
                         }
-                        Text(settings.t("playbackTip"))
+                        Text(settings.language == .arabic
+                             ? "في حال تعذّر التشغيل، استخدم إعادة المحاولة داخل المشغّل."
+                             : "If playback fails, use Retry inside the player.")
                             .font(.caption2)
                             .foregroundStyle(OyakonTheme.muted)
                     }
@@ -411,49 +411,6 @@ struct AnimeDetailView: View {
         withAnimation { showToast = true }
         Task {
             try? await Task.sleep(for: .seconds(1.6))
-            withAnimation { showToast = false }
-        }
-    }
-
-    private func openVLC(_ stream: Stream) {
-        // VLC for iOS supports the documented x-callback stream action.
-        // The second URL form is a fallback for older VLC builds.
-        guard URL(string: stream.playableURL) != nil else {
-            showVLCFallback(stream)
-            return
-        }
-        var callback = URLComponents()
-        callback.scheme = "vlc-x-callback"
-        callback.host = "x-callback-url"
-        callback.path = "/stream"
-        callback.queryItems = [URLQueryItem(name: "url", value: stream.playableURL)]
-
-        var legacy = URLComponents()
-        legacy.scheme = "vlc"
-        legacy.host = ""
-        legacy.path = "/stream"
-        legacy.queryItems = [URLQueryItem(name: "url", value: stream.playableURL)]
-        let candidates = [callback.url, legacy.url].compactMap { $0 }
-        let app = UIApplication.shared
-        guard let chosen = candidates.first(where: { app.canOpenURL($0) }) else {
-            showVLCFallback(stream)
-            return
-        }
-        app.open(chosen, options: [:]) { opened in
-            if !opened {
-                Task { @MainActor in showVLCFallback(stream) }
-            }
-        }
-    }
-
-    private func showVLCFallback(_ stream: Stream) {
-        UIPasteboard.general.string = stream.playableURL
-        toast = settings.language == .arabic
-            ? "تعذّر فتح VLC. نُسخ الرابط؛ افتحه من VLC ← الشبكة."
-            : "Couldn't launch VLC. Link copied; open it in VLC → Network."
-        withAnimation(.easeInOut(duration: 0.2)) { showToast = true }
-        Task {
-            try? await Task.sleep(for: .seconds(4))
             withAnimation { showToast = false }
         }
     }
