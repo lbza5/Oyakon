@@ -46,6 +46,8 @@ struct CoreChecks {
             """.data(using: .utf8)!)
         precondition(arabicEpisode.localizedLabel(for: .arabic) == "الحلقة الأخيرة")
         precondition(arabicEpisode.localizedLabel(for: .english) == "Final")
+        precondition(arabicEpisode.displayHeading(for: .english) == "Final Episode")
+        precondition(arabicEpisode.displayHeading(for: .arabic) == "الحلقة الأخيرة")
         precondition(arabicEpisode.localizedTitle(for: .english) == nil,
                      "English UI must not leak provider-only Arabic episode metadata")
         precondition(arabicEpisode.localizedTitle(for: .arabic) == "الحلقة الأخيرة")
