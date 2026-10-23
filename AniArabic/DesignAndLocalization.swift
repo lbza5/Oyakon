@@ -142,7 +142,7 @@ final class AppSettings: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         appearance = AppAppearance(rawValue: defaults.string(forKey: "oyakon.appearance") ?? "") ?? .system
-        accent = AppAccent(rawValue: defaults.string(forKey: "oyakon.accent") ?? "") ?? .iris
+        accent = AppAccent(rawValue: defaults.string(forKey: "oyakon.accent") ?? "") ?? .rose
         useCustomAccent = defaults.bool(forKey: "oyakon.customAccentEnabled")
         customAccentHex = defaults.string(forKey: "oyakon.customAccentHex") ?? "8C76E8"
         language = AppLanguage(rawValue: defaults.string(forKey: "anilandar.language") ?? "") ?? .arabic
@@ -254,15 +254,13 @@ enum LocalizedCopy {
         "episodes": ("الحلقات", "Episodes"),
         "episode": ("الحلقة", "Episode"),
         "noEpisodes": ("لا توجد حلقات متوفرة من هذا المصدر.", "No episodes are available from this source."),
-        "quality": ("اختر الجودة أو المشغّل", "Choose quality or player"),
+        "quality": ("الجودة", "Quality"),
         "play": ("تشغيل", "Play"),
         "playInternal": ("التشغيل داخل التطبيق", "Play in app"),
-        "openVLC": ("فتح بواسطة VLC", "Open with VLC"),
         "copyLink": ("نسخ رابط الفيديو", "Copy stream link"),
         "copied": ("تم نسخ الرابط", "Link copied"),
         "streamUnavailable": ("رابط الفيديو غير متوفر حالياً. جرّب خادماً آخر.", "No playable stream right now. Try another server."),
-        "vlcHint": ("يمكنك لصق الرابط في VLC من قسم الشبكة.", "Paste the copied URL into VLC's Network screen."),
-        "playbackTip": ("إذا تعذّر التشغيل، جرّب VLC أو انسخ الرابط.", "If playback fails, try VLC or copy the URL."),
+        "playbackTip": ("إذا تعذّر التشغيل، استخدم إعادة المحاولة أو غيّر الجودة.", "If playback fails, retry or choose another quality."),
         "close": ("إغلاق", "Close"),
         "errorTitle": ("حدث خطأ", "Something went wrong"),
         "requestError": ("تعذّر جلب البيانات. تحقق من اتصال الإنترنت وأعد المحاولة.", "Unable to load data. Check your connection and try again."),
