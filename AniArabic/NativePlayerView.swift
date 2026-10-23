@@ -372,6 +372,26 @@ struct NativePlayerScreen: View {
 
     private var playbackFooter: some View {
         VStack(spacing: 12) {
+            if session.finished, let index = episodeIndex,
+               model.episodes.indices.contains(index + 1) {
+                Button {
+                    loadEpisode(model.episodes[index + 1])
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "play.fill")
+                        Text(copy("تشغيل الحلقة التالية", "Play next episode"))
+                            .font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Image(systemName: "arrow.right")
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 13)
+            }
             if session.failed || episodeChangeFailed || stalled {
                 VStack(spacing: 9) {
                     HStack(spacing: 10) {
