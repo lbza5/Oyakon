@@ -53,6 +53,20 @@ struct Episode: Codable, Hashable, Identifiable {
         return numeric.isEmpty ? String(display_num) : numeric
     }
 
+    func displayHeading(for language: AppLanguage) -> String {
+        let translated = localizedLabel(for: language)
+        if language == .english {
+            if translated == "Final" { return "Final Episode" }
+            if translated == "Special" { return "Special Episode" }
+            return "Episode " + translated
+        }
+        // Providers sometimes already supply an entire Arabic episode heading.
+        if translated.contains("الحلقة") || translated.contains("حلقة ") {
+            return translated
+        }
+        return "الحلقة " + translated
+    }
+
     func localizedTitle(for language: AppLanguage) -> String? {
         guard let title, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         if language == .english && title.containsArabic { return nil }
