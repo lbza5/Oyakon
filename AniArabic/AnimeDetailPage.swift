@@ -67,6 +67,8 @@ struct AnimeDetailView: View {
     @State private var showToast = false
     @State private var showPlayer = false
     @State private var playingStream: Stream?
+    @State private var verifyingStream = false
+    @State private var playbackError: String?
     @State private var expandedSynopsis = false
 
     private var favorite: Bool {
@@ -355,7 +357,7 @@ struct AnimeDetailView: View {
                         ForEach(model.streams) { link in
                             VStack(spacing: 9) {
                                 Button {
-                                    play(link)
+                                    Task { await play(link) }
                                 } label: {
                                     Label("\(settings.t("playInternal")) • \(link.name)",
                                           systemImage: "play.fill")
@@ -366,6 +368,7 @@ struct AnimeDetailView: View {
                                         .foregroundStyle(OyakonTheme.background)
                                 }
                                 .buttonStyle(.plain)
+                                .disabled(verifyingStream)
                                 // One first-party playback path: no external VLC dependency.
                                 // Quality/server selection remains in the native AVKit player.
                                 Text(settings.language == .arabic
@@ -375,6 +378,20 @@ struct AnimeDetailView: View {
                                     .foregroundStyle(OyakonTheme.muted)
                                     .multilineTextAlignment(.leading)
                             }
+                        }
+                        if verifyingStream {
+                            Label(settings.language == .arabic
+                                  ? "جارٍ التأكد من رابط الفيديو..."
+                                  : "Checking playable video link...",
+                                  systemImage: "waveform.path")
+                                .font(.subheadline)
+                                .foregroundStyle(settings.accentColor)
+                        }
+                        if let playbackError {
+                            Label(playbackError, systemImage: "exclamationmark.triangle")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         Text(settings.language == .arabic
                              ? "في حال تعذّر التشغيل، استخدم إعادة المحاولة داخل المشغّل."
@@ -416,14 +433,22 @@ struct AnimeDetailView: View {
         }
     }
 
-    private func play(_ stream: Stream) {
-        guard let url = URL(string: stream.playableURL),
-              ["https", "http"].contains(url.scheme?.lowercased() ?? "") else {
-            copy(stream)
-            return
+    private func play(_ stream: Stream) async {
+        guard !verifyingStream else { return }
+        verifyingStream = true
+        playbackError = nil
+        defer { verifyingStream = false }
+        let candidates = [stream] + model.streams.filter { $0.id != stream.id }
+        do {
+            let verified = try await StreamProbe.firstPlayable(in: candidates)
+            guard !Task.isCancelled else { return }
+            playingStream = verified.stream
+            showPlayer = true
+        } catch {
+            playbackError = settings.language == .arabic
+                ? "المصدر لم يرجع فيديو صالحاً. اختر حلقة أو مصدراً آخر. (\(error.localizedDescription))"
+                : error.localizedDescription
         }
-        playingStream = stream
-        showPlayer = true
     }
 
     private func stopPlayback() {
