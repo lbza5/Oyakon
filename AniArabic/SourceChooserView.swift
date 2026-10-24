@@ -134,7 +134,15 @@ struct SourceChooserView: View {
                     Button(ar ? "إغلاق" : "Done") { dismiss() }
                 }
             }
-            .task { await sourceHealth.scan() }
+            .task {
+                await sourceHealth.scan()
+                // Prevent persisting a dead provider across sessions.
+                let current = AppSource(rawValue: settings.provider) ?? .hianime
+                if sourceHealth.status(for: current) == .unavailable,
+                   sourceHealth.status(for: .hianime) == .ready {
+                    settings.provider = AppSource.hianime.rawValue
+                }
+            }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
