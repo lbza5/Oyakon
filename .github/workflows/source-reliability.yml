@@ -1,0 +1,60 @@
+name: Source reliability smoke
+on:
+  push:
+    branches: [fix/oyakon-v1-6-playback-providers-oroboros]
+    paths:
+      - ".github/workflows/source-reliability.yml"
+      - "backend/**"
+  workflow_dispatch:
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [hianime, anime3rb, anime_slayer, animeify]
+    steps:
+      - name: Probe actual anime search, episodes, video API for selected provider
+        env:
+          PROVIDER: ${{ matrix.provider }}
+        run: |
+          python - <<'PY'
+          import os,time,json,urllib.request,urllib.parse,traceback,sys
+          origin="https://ani-arabic-api.onrender.com"
+          name=os.environ["PROVIDER"]
+          headers={"User-Agent":"OYAKON-Source-Health/1.6","Accept":"application/json"}
+          def read(ep,args):
+              q=urllib.parse.urlencode(args)
+              req=urllib.request.Request(origin+ep+"?"+q,headers=headers)
+              with urllib.request.urlopen(req,timeout=65) as r:
+                  body=r.read(2_000_000)
+                  return json.loads(body)
+          state={"provider":name,"search":False,"episodes":False,"streams":False,"playlist":False}
+          try:
+              anime=read("/search",{"provider":name,"q":"naruto"})
+              state["search"]=isinstance(anime,list) and len(anime)>0
+              if not state["search"]:raise RuntimeError("Search returned no anime")
+              chosen=next((a for a in anime if "naruto" in a.get("title_en","").lower()),anime[0])
+              eps=read("/episodes",{"provider":name,"id":chosen["id"]})
+              state["episodes"]=isinstance(eps,list) and len(eps)>0
+              if not state["episodes"]:raise RuntimeError("No episodes")
+              links=read("/streams",{"provider":name,"id":chosen["id"],"episode":eps[0]["number"],"type":chosen.get("type") or "SERIES"})
+              state["streams"]=isinstance(links,list) and len(links)>0
+              if not state["streams"]:raise RuntimeError("No streams")
+              for stream in links[:2]:
+                  u=stream.get("playback_url") or stream.get("url")
+                  if not u:continue
+                  try:
+                      req=urllib.request.Request(u,headers=headers)
+                      with urllib.request.urlopen(req,timeout=35) as r:
+                          prefix=r.read(384)
+                          if prefix.startswith(b"#EXTM3U"):
+                              state["playlist"]=True
+                              break
+                  except Exception as e: state["playlist_error"]=str(e)[:160]
+          except Exception as e:
+              state["error"]=type(e).__name__+": "+str(e)[:160]
+          print("SOURCE_STATUS="+json.dumps(state,sort_keys=True),flush=True)
+          # QA information is captured but a broken external site must not block app builds.
+          PY
