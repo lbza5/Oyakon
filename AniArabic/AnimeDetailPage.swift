@@ -106,7 +106,7 @@ struct AnimeDetailView: View {
                     }
                     HStack(spacing: 8) {
                         Text(settings.t("episodes"))
-                            .font(.system(.title2, design: .rounded).weight(.bold))
+                            .font(.system(.title2, design: .default).weight(.semibold))
                         Spacer()
                         if !model.loadingEpisodes {
                             Text("\(model.episodes.count)")
@@ -225,7 +225,7 @@ struct AnimeDetailView: View {
                         .foregroundStyle(OyakonTheme.muted)
                 }
                 Text(route.anime.displayTitle(for: settings.language))
-                    .font(.system(.largeTitle, design: .rounded).weight(.bold))
+                    .font(.system(.largeTitle, design: .default).weight(.semibold))
                     .tracking(-0.8)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -293,7 +293,7 @@ struct AnimeDetailView: View {
                         .accessibilityHidden(true)
                     } else {
                         Text(episode.localizedLabel(for: settings.language))
-                            .font(.system(.title3, design: .rounded).weight(.semibold).monospacedDigit())
+                            .font(.system(.title3, design: .default).weight(.semibold).monospacedDigit())
                             .foregroundStyle(active ? OyakonTheme.cyan : OyakonTheme.muted)
                             .frame(minWidth: 36, minHeight: 42)
                     }
