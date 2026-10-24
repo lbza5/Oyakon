@@ -76,7 +76,7 @@ struct SourceChooserView: View {
                     ForEach(AppSource.allCases) { source in
                         let state = sourceHealth.status(for: source)
                         Button {
-                            guard state != .unavailable else { return }
+                            guard state == .ready else { return }
                             settings.provider = source.rawValue
                             dismiss()
                         } label: {
@@ -108,7 +108,7 @@ struct SourceChooserView: View {
                             }
                             .padding(.vertical, 7)
                         }
-                        .disabled(state == .unavailable)
+                        .disabled(state != .ready)
                     }
                 } header: {
                     Text(ar ? "المصادر المتوفرة" : "Available sources")
