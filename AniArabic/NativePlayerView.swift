@@ -568,9 +568,19 @@ struct NativePlayerScreen: View {
                     Section(settings.t("quality")) {
                         ForEach(availableStreams) { stream in
                             Button {
-                                stalled = false
-                                attemptedStreams = [stream.id]
-                                session.load(stream, preservePosition: true, resumePlayback: true)
+                                Task {
+                                    // Keep the current video playing if the selected quality is broken.
+                                    do {
+                                        _ = try await StreamProbe.check(stream)
+                                        guard !Task.isCancelled else { return }
+                                        stalled = false
+                                        episodeChangeFailed = false
+                                        attemptedStreams = [stream.id]
+                                        session.load(stream, preservePosition: true, resumePlayback: true)
+                                    } catch {
+                                        episodeChangeFailed = true
+                                    }
+                                }
                             } label: {
                                 HStack {
                                     Text(stream.localizedName(for: settings.language))
@@ -654,16 +664,30 @@ struct NativePlayerScreen: View {
             await model.select(next, route: route)
             guard !Task.isCancelled else { return }
             changingEpisode = false
-            guard model.selected?.id == next.id, let stream = model.streams.first else {
+            guard model.selected?.id == next.id, !model.streams.isEmpty else {
                 episodeChangeFailed = true
+                session.player.play()
                 return
             }
+            // Switching episodes must pass the same HLS validation as initial playback.
+            // A broken alternate episode should not replace the last working AVPlayerItem.
+            let verified: StreamProbe.Result
+            do {
+                verified = try await StreamProbe.firstPlayable(in: model.streams)
+            } catch {
+                guard !Task.isCancelled else { return }
+                episodeChangeFailed = true
+                session.player.play()
+                return
+            }
+            guard !Task.isCancelled else { return }
             currentEpisode = next
             pendingEpisode = nil
             availableStreams = model.streams
-            attemptedStreams = [stream.id]
+            attemptedStreams = [verified.stream.id]
             stalled = false
-            session.load(stream)
+            episodeChangeFailed = false
+            session.load(verified.stream)
         }
     }
 
