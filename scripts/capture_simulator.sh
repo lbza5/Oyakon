@@ -135,11 +135,23 @@ capture_screen home en player-provider.png -oyakon-preview-player -oyakon-live-p
 sleep 43
 APP_DATA="$(xcrun simctl get_app_container "$SIMULATOR_ID" com.anianime.arabic data)"
 cp "$APP_DATA/Documents/player-qa.json" artifacts/player-provider-qa.json
+xcrun simctl io "$SIMULATOR_ID" screenshot artifacts/player-provider-after-playback.png
 python3 - <<'PY'
 import json
+from PIL import Image, ImageStat
 r=json.load(open("artifacts/player-provider-qa.json"))
 print("Real anime provider playback:",r)
 assert r.get("passed"), "Provider video did not actually advance >2 seconds inside AVPlayer"
+# A timeline can advance while AVPlayer renders black frames. Screen-pixel QA
+# catches that blind spot on the real iPhone simulator without assuming codec success.
+img=Image.open("artifacts/player-provider-after-playback.png").convert("RGB")
+w,h=img.size
+center=img.crop((int(w*.19),int(h*.42),int(w*.81),int(h*.57)))
+stats=ImageStat.Stat(center)
+brightness=sum(stats.mean)/3
+contrast=sum(stats.stddev)/3
+print(f"Visible player center: brightness={brightness:.1f} contrast={contrast:.1f}")
+assert brightness > 13 and contrast > 11, "Player is advancing time but rendering mostly black!"
 PY
 
 echo 'Saved OYAKON screens and verified reference + real-provider player playback.'
