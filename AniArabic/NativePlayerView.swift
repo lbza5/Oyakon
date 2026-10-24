@@ -304,7 +304,7 @@ struct NativePlayerScreen: View {
     @State private var episodeChangeFailed = false
     @State private var stalled = false
     @State private var delayedSpinner = false
-    @State private var compatibilityMode = false
+    @AppStorage("oyakon.player.useCompatibilityLayer") private var compatibilityMode = false
     @State private var attemptedStreams: Set<String> = []
     @State private var pendingEpisode: Episode?
     @State private var currentEpisode: Episode?
@@ -539,6 +539,23 @@ struct NativePlayerScreen: View {
                 .disabled(changingEpisode || episodeIndex == nil || episodeIndex == model.episodes.count - 1)
             }
             .padding(.horizontal, 22)
+
+            Button {
+                compatibilityMode.toggle()
+            } label: {
+                Label(
+                    compatibilityMode
+                        ? copy("المشغّل الأصلي", "System player")
+                        : copy("الشاشة سوداء؟ جرّب عرضاً آخر", "Black screen? Switch video renderer"),
+                    systemImage: "rectangle.on.rectangle"
+                )
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.white.opacity(0.7))
+                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("alternateRendererButton")
         }
         .foregroundStyle(.white)
         .padding(.vertical, 4)
