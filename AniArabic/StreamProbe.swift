@@ -24,8 +24,10 @@ struct StreamProbe {
         guard !shortlist.isEmpty else {
             throw Failure.noPlayableStream("No video links were returned.")
         }
-        var diagnostics = [String]()
-        return try await withTaskGroup(of: (Int, Bool, String).self) { group in
+        let (winner, diagnostics) = await withTaskGroup(
+            of: (Int, Bool, String).self,
+            returning: (Result?, [String]).self
+        ) { group in
             for (index, stream) in shortlist.enumerated() {
                 group.addTask {
                     do {
@@ -35,17 +37,20 @@ struct StreamProbe {
                     }
                 }
             }
+            var errors: [String] = []
             for await (index, available, reason) in group {
                 if available {
                     group.cancelAll()
-                    return Result(stream: shortlist[index], detail: reason)
+                    return (Result(stream: shortlist[index], detail: reason), errors)
                 }
-                diagnostics.append(reason)
+                errors.append(reason)
             }
-            throw Failure.noPlayableStream(
-                "No readable playlist. " + diagnostics.prefix(2).joined(separator: " • ")
-            )
+            return (nil, errors)
         }
+        if let winner { return winner }
+        throw Failure.noPlayableStream(
+            "No readable playlist. " + diagnostics.prefix(2).joined(separator: " • ")
+        )
     }
 
     static func check(_ stream: Stream) async throws -> String {
