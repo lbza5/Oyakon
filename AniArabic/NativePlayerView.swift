@@ -8,6 +8,9 @@ final class NativePlaybackSession: ObservableObject {
     let player = AVPlayer()
     @Published private(set) var stream: Stream
     @Published private(set) var isBuffering = true
+    @Published private(set) var isPlaying = false
+    @Published private(set) var playbackSeconds: Double = 0
+    @Published private(set) var durationSeconds: Double = 0
     @Published private(set) var failed = false
     @Published private(set) var errorDetails: String?
     @Published private(set) var finished = false
@@ -26,6 +29,7 @@ final class NativePlaybackSession: ObservableObject {
     private var subtitleGroup: AVMediaSelectionGroup?
     private var observations: [NSKeyValueObservation] = []
     private var notifications: [NSObjectProtocol] = []
+    private var positionObserver: Any?
     private var metadataTask: Task<Void, Never>?
     private var generation = UUID()
 
@@ -42,6 +46,8 @@ final class NativePlaybackSession: ObservableObject {
         errorDetails = nil
         finished = false
         isBuffering = true
+        playbackSeconds = 0
+        durationSeconds = 0
         audioOptions = []; subtitleOptions = []
         audioGroup = nil; subtitleGroup = nil
         selectedAudio = -1; selectedSubtitle = -1
@@ -76,12 +82,25 @@ final class NativePlaybackSession: ObservableObject {
                 self.isBuffering = !self.failed && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
             }
         })
-        observations.append(player.observe(\.rate, options: [.new]) { [weak self] player, _ in
+        observations.append(player.observe(\.rate, options: [.initial, .new]) { [weak self] player, _ in
             Task { @MainActor [weak self] in
-                guard let self, self.generation == request, player.rate > 0 else { return }
-                if abs(self.speed - player.rate) > 0.01 { self.speed = player.rate }
+                guard let self, self.generation == request else { return }
+                self.isPlaying = player.rate > 0
+                if player.rate > 0, abs(self.speed - player.rate) > 0.01 {
+                    self.speed = player.rate
+                }
             }
         })
+        positionObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main
+        ) { [weak self] current in
+            Task { @MainActor [weak self] in
+                guard let self, self.generation == request else { return }
+                if current.seconds.isFinite { self.playbackSeconds = max(0, current.seconds) }
+                let duration = self.player.currentItem?.duration.seconds ?? 0
+                self.durationSeconds = duration.isFinite && duration > 0 ? duration : 0
+            }
+        }
         notifications.append(NotificationCenter.default.addObserver(
             forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main
         ) { [weak self] _ in
@@ -173,6 +192,10 @@ final class NativePlaybackSession: ObservableObject {
         }
     }
 
+    func togglePlayPause() {
+        if player.rate > 0 { player.pause() } else { player.play() }
+    }
+
     func pauseForEpisodeChange() { player.pause() }
 
     func stop() {
@@ -184,12 +207,17 @@ final class NativePlaybackSession: ObservableObject {
     }
 
     private func clearObservers() {
+        if let positionObserver {
+            player.removeTimeObserver(positionObserver)
+            self.positionObserver = nil
+        }
         metadataTask?.cancel(); metadataTask = nil
         observations.forEach { $0.invalidate() }; observations = []
         notifications.forEach { NotificationCenter.default.removeObserver($0) }; notifications = []
     }
 
     deinit {
+        if let positionObserver { player.removeTimeObserver(positionObserver) }
         metadataTask?.cancel()
         observations.forEach { $0.invalidate() }
         notifications.forEach { NotificationCenter.default.removeObserver($0) }
@@ -236,6 +264,33 @@ private struct NativeVideoSurface: UIViewControllerRepresentable {
     }
 }
 
+/// AVPlayerLayer uses a different UIKit presentation path. Useful on devices
+/// where AVPlayerViewController displays a black surface despite valid HLS.
+private struct CompatibilityVideoSurface: UIViewRepresentable {
+    let player: AVPlayer
+
+    final class HostView: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var videoLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    }
+
+    func makeUIView(context: Context) -> HostView {
+        let view = HostView()
+        view.backgroundColor = .black
+        view.videoLayer.videoGravity = .resizeAspect
+        view.videoLayer.player = player
+        return view
+    }
+
+    func updateUIView(_ view: HostView, context: Context) {
+        if view.videoLayer.player !== player { view.videoLayer.player = player }
+    }
+
+    static func dismantleUIView(_ view: HostView, coordinator: ()) {
+        view.videoLayer.player = nil
+    }
+}
+
 struct NativePlayerScreen: View {
     let route: AnimeRoute
     @ObservedObject var model: AnimeDetailModel
@@ -248,6 +303,7 @@ struct NativePlayerScreen: View {
     @State private var episodeChangeFailed = false
     @State private var stalled = false
     @State private var delayedSpinner = false
+    @State private var compatibilityMode = false
     @State private var attemptedStreams: Set<String> = []
     @State private var pendingEpisode: Episode?
     @State private var currentEpisode: Episode?
@@ -269,7 +325,40 @@ struct NativePlayerScreen: View {
         NavigationStack {
             ZStack {
                 Color.black.ignoresSafeArea()
-                NativeVideoSurface(player: session.player)
+                if compatibilityMode {
+                    CompatibilityVideoSurface(player: session.player)
+                        .overlay(alignment: .bottom) {
+                            VStack(spacing: 9) {
+                                if session.durationSeconds > 0 {
+                                    ProgressView(value: session.playbackSeconds,
+                                                 total: session.durationSeconds)
+                                        .tint(.white)
+                                        .padding(.horizontal, 22)
+                                }
+                                HStack(spacing: 29) {
+                                    Button { session.skip(seconds: -10) } label: {
+                                        Image(systemName: "gobackward.10")
+                                    }
+                                    Button { session.togglePlayPause() } label: {
+                                        Image(systemName: session.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                                            .font(.system(size: 47))
+                                    }
+                                    Button { session.skip(seconds: 10) } label: {
+                                        Image(systemName: "goforward.10")
+                                    }
+                                }
+                                .font(.system(size: 26, weight: .medium))
+                                .foregroundStyle(.white)
+                            }
+                            .padding(.vertical, 15)
+                            .frame(maxWidth: .infinity)
+                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 10)
+                        }
+                } else {
+                    NativeVideoSurface(player: session.player)
+                }
                 if changingEpisode || (delayedSpinner && !session.failed && !stalled) {
                     VStack(spacing: 13) {
                         ProgressView().controlSize(.large)
@@ -516,6 +605,16 @@ struct NativePlayerScreen: View {
                             }
                         }
                     }
+                }
+                Section(copy("عرض الفيديو", "Video rendering")) {
+                    Toggle(isOn: $compatibilityMode) {
+                        Label(copy("وضع التوافق عند ظهور شاشة سوداء", "Compatibility mode for black screens"),
+                              systemImage: "rectangle.on.rectangle")
+                    }
+                    Text(copy("يستخدم طبقة فيديو مباشرة بدل مشغّل Apple المدمج، بنفس ملف الفيديو.",
+                              "Uses a direct video layer instead of AVPlayerViewController, with the same stream."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 if let url = URL(string: session.stream.playableURL) {
                     Section {
