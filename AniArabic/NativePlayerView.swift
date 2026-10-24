@@ -299,6 +299,7 @@ struct NativePlayerScreen: View {
     @StateObject private var session: NativePlaybackSession
     @State private var optionsPresented = false
     @State private var episodeTask: Task<Void, Never>?
+    @State private var episodeRequestID = UUID()
     @State private var changingEpisode = false
     @State private var episodeChangeFailed = false
     @State private var stalled = false
@@ -656,14 +657,18 @@ struct NativePlayerScreen: View {
 
     private func loadEpisode(_ next: Episode) {
         episodeTask?.cancel()
+        let requestID = UUID()
+        episodeRequestID = requestID
         changingEpisode = true
         episodeChangeFailed = false
         pendingEpisode = next
         session.pauseForEpisodeChange()
         episodeTask = Task {
+            defer {
+                if episodeRequestID == requestID { changingEpisode = false }
+            }
             await model.select(next, route: route)
-            guard !Task.isCancelled else { return }
-            changingEpisode = false
+            guard !Task.isCancelled, episodeRequestID == requestID else { return }
             guard model.selected?.id == next.id, !model.streams.isEmpty else {
                 episodeChangeFailed = true
                 session.player.play()
