@@ -188,6 +188,7 @@ struct AnimeDetailView: View {
         .fullScreenCover(isPresented: $showPlayer, onDismiss: stopPlayback) {
             if let stream = playingStream {
                 NativePlayerScreen(route: route, model: model, stream: stream)
+                    .id("\(route.provider)|\(route.anime.id)|\(stream.playableURL)")
                     .environmentObject(settings)
             }
         }
