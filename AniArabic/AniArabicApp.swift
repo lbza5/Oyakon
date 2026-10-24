@@ -3,11 +3,13 @@ import SwiftUI
 @main
 struct OyakonApp: App {
     @StateObject private var settings = AppSettings()
+    @StateObject private var sourceHealth = SourceHealthStore()
 
     var body: some Scene {
         WindowGroup {
             OyakonRootView()
                 .environmentObject(settings)
+                .environmentObject(sourceHealth)
         }
     }
 }
