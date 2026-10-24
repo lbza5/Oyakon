@@ -17,22 +17,35 @@ struct StreamProbe {
         }
     }
 
-    /// Keeps link candidates ordered, so the selected quality has priority.
+    /// Try multiple qualities simultaneously so a broken host cannot block each
+    /// subsequent candidate for 14 seconds. First verified media wins.
     static func firstPlayable(in candidates: [Stream]) async throws -> Result {
-        var diagnostics: [String] = []
-        for stream in candidates.prefix(5) {
-            try Task.checkCancellation()
-            do {
-                let reason = try await check(stream)
-                return Result(stream: stream, detail: reason)
-            } catch {
-                diagnostics.append("\(stream.name): \(error.localizedDescription)")
-            }
+        let shortlist = Array(candidates.prefix(3))
+        guard !shortlist.isEmpty else {
+            throw Failure.noPlayableStream("No video links were returned.")
         }
-        throw Failure.noPlayableStream(
-            "The provider did not return a readable HLS stream. " +
-            diagnostics.prefix(2).joined(separator: " • ")
-        )
+        var diagnostics = [String]()
+        return try await withTaskGroup(of: (Int, Bool, String).self) { group in
+            for (index, stream) in shortlist.enumerated() {
+                group.addTask {
+                    do {
+                        return (index, true, try await check(stream))
+                    } catch {
+                        return (index, false, error.localizedDescription)
+                    }
+                }
+            }
+            for await (index, available, reason) in group {
+                if available {
+                    group.cancelAll()
+                    return Result(stream: shortlist[index], detail: reason)
+                }
+                diagnostics.append(reason)
+            }
+            throw Failure.noPlayableStream(
+                "No readable playlist. " + diagnostics.prefix(2).joined(separator: " • ")
+            )
+        }
     }
 
     static func check(_ stream: Stream) async throws -> String {
