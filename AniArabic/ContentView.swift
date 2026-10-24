@@ -260,7 +260,7 @@ struct ContentView: View {
                 Label(settings.t("featured"), systemImage: "sparkle")
                     .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
                 Text(anime.displayTitle(for: settings.language))
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .font(.system(size: 29, weight: .semibold, design: .default))
                     .lineLimit(3).multilineTextAlignment(.leading).foregroundStyle(.white)
                 HStack(spacing: 12) {
                     Button { open(anime) } label: {
@@ -454,7 +454,7 @@ struct ContentView: View {
                     .buttonStyle(.glassProminent).frame(maxWidth: .infinity)
             } else {
                 HStack {
-                    Text(settings.t("favorites")).font(.title3.bold())
+                    Text(settings.t("favorites")).font(.title3.weight(.semibold))
                     Spacer()
                     Text("\(favorites.records.count)").font(.subheadline.monospacedDigit())
                         .foregroundStyle(OyakonTheme.muted)
@@ -508,7 +508,7 @@ struct ContentView: View {
 
     private func pageHeading(_ title: String, subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(title).font(.system(size: 33, weight: .bold, design: .rounded))
+            Text(title).font(.system(size: 30, weight: .semibold, design: .default))
                 .tracking(arabic ? 0 : -0.8).fixedSize(horizontal: false, vertical: true)
             Text(subtitle).font(.subheadline).foregroundStyle(OyakonTheme.muted)
         }
