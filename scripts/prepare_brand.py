@@ -17,8 +17,8 @@ branding = root / "Branding"
 assets = root / "AniArabic/Assets.xcassets"
 icon = assets / "AppIcon.appiconset"
 mark = assets / "BrandMark.imageset"
-intro = assets / "LaunchArtwork.imageset"
-for directory in (icon, mark, intro):
+glyph = assets / "DragonGlyph.imageset"
+for directory in (icon, mark, glyph):
     directory.mkdir(parents=True, exist_ok=True)
 
 # The silhouette is derived from the EXACT dragon artwork provided by the user.
@@ -42,13 +42,13 @@ background.resize((512, 512), Image.Resampling.LANCZOS).save(
     mark / "BrandMark.png", optimize=True
 )
 
-# Original anime-style character and moonlit city generated for this splash.
-raw_art = base64.b64decode((branding / "splash-anime-blur.b64").read_text().strip())
-import io
-art = Image.open(io.BytesIO(raw_art)).convert("RGB")
-art = art.resize((768, 1152), Image.Resampling.LANCZOS)
-art = art.filter(ImageFilter.GaussianBlur(9))
-art.save(intro / "LaunchArtwork.jpg", quality=85, optimize=True)
+# Transparent cream Ouroboros glyph, so the dragon can rotate independently
+# of the background without spinning an app-icon-shaped square.
+dragon_glyph = Image.new("RGBA", (1024, 1024), (253, 242, 222, 0))
+dragon_glyph.putalpha(dragon_mask)
+dragon_glyph.resize((600, 600), Image.Resampling.LANCZOS).save(
+    glyph / "DragonGlyph.png", optimize=True
+)
 
 def catalog(directory, filename):
     (directory / "Contents.json").write_text(json.dumps({
@@ -62,5 +62,5 @@ def catalog(directory, filename):
     "info": {"author": "xcode", "version": 1}
 }, indent=2))
 catalog(mark, "BrandMark.png")
-catalog(intro, "LaunchArtwork.jpg")
-print("OYAKON: user dragon icon (1024), brand mark (512), blurred anime intro generated")
+catalog(glyph, "DragonGlyph.png")
+print("OYAKON: user dragon icon (1024), mark (512), transparent rotating Ouroboros (600)")
