@@ -59,3 +59,19 @@ This update adds a consistent Obsidian / Pearl / Lilac palette, native iOS 26 Li
 The existing iPhone signing identifier remains `com.anianime.arabic` intentionally, to preserve previously installed user data and favorite migration. The upstream FastAPI and signed HLS relay are unchanged.
 
 The repo's XcodeGen project, signed display name and generated IPA artifact now use `Oyakon` / `OYAKON-unsigned-IPA`.
+
+## OYAKON 1.6 — source and playback reliability overhaul
+
+- Native Apple tab navigation stays icon-only. Body uses iOS system typography; OYAKON uses a restrained serif wordmark.
+- Splash has no character artwork or square spinning icon. It uses the user's transparent dragon Ouroboros silhouette rotating over a simple burgundy vignette, with Reduce Motion support.
+- Before opening AVPlayer, `StreamProbe` verifies that the signed HTTPS URL yields real HLS playlist bytes (`#EXTM3U`), not a 200-OK HTML challenge. Up to three candidate qualities are checked concurrently.
+- The player has native `AVPlayerViewController` plus a **persistent Compatibility renderer** using `AVPlayerLayer` and accessible playback controls. The user can switch with one tap when video stays black; this remains within the app, with no VLC.
+- When changing episodes/qualities, keep the old video available until the replacement URL validates; use a generation token to avoid race conditions.
+- A separate source picker checks actual search -> episodes -> streams -> playlist before marking providers Available. Dead/unverified sources are not selectable; last-known statuses are refreshed on demand.
+- The simulator smoke test now checks real visible video pixels after playback, not only advancement of the AVPlayer clock.
+
+### Troubleshooting and limitations
+
+The anime host may change links, serve HTML instead of media, reject the iPhone connection or return unplayable formats. Stream checking prevents *some* black screens and the alternate renderer helps with UIKit display issues, but neither is a DRM bypass nor a guarantee all external sources will play.
+
+To build, use the GitHub Actions **Build unsigned iOS IPA** workflow when repository runners are available. The app remains unsigned and uses the existing bundle ID for data migration. Never present a CI run that fails before acquiring a runner as a successful app build.
