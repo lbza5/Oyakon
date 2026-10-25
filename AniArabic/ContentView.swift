@@ -15,6 +15,7 @@ private enum RootSection: String, CaseIterable {
 
 struct ContentView: View {
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var sourceHealth: SourceHealthStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var catalog = AnimeCatalog()
@@ -25,6 +26,7 @@ struct ContentView: View {
     @State private var categoriesPath: [AnimeRoute] = []
     @State private var favoritesPath: [AnimeRoute] = []
     @State private var showingSettings = false
+    @State private var showingSources = false
     @State private var showingSupportPreview = false
     @State private var showingPlayerPreview = false
     @FocusState private var searchFocused: Bool
@@ -63,6 +65,9 @@ struct ContentView: View {
         .tint(settings.accentColor)
         .accentColor(settings.accentColor)
         .sheet(isPresented: $showingSettings) { SettingsScreen().environmentObject(settings) }
+        .sheet(isPresented: $showingSources) {
+            SourceChooserView().environmentObject(settings).environmentObject(sourceHealth)
+        }
         .sheet(isPresented: $showingSupportPreview) { SupportScreen().environmentObject(settings) }
         .fullScreenCover(isPresented: $showingPlayerPreview) {
             #if DEBUG
@@ -169,20 +174,16 @@ struct ContentView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text("OYAKON")
-                    .font(.system(size: 20, weight: .bold, design: .rounded)).tracking(1.5)
+                    .font(.system(size: 22, weight: .semibold, design: .serif)).tracking(2)
                 Text(settings.providerName)
                     .font(.caption.weight(.medium)).foregroundStyle(OyakonTheme.muted)
             }
             Spacer(minLength: 4)
             GlassEffectContainer(spacing: 12) {
                 HStack(spacing: 10) {
-                    Menu {
-                        Picker(settings.t("provider"), selection: $settings.provider) {
-                            ForEach(AppSource.allCases) { source in
-                                Text(source.title).tag(source.rawValue)
-                            }
-                        }
-                    } label: { headerSymbol("dot.radiowaves.left.and.right") }
+                    Button { showingSources = true } label: {
+                        headerSymbol("play.rectangle.on.rectangle")
+                    }
                     .accessibilityLabel(settings.t("changeSource"))
                     .accessibilityValue(settings.providerName)
                     .accessibilityIdentifier("sourceButton")
@@ -259,7 +260,7 @@ struct ContentView: View {
                 Label(settings.t("featured"), systemImage: "sparkle")
                     .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
                 Text(anime.displayTitle(for: settings.language))
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .font(.system(size: 29, weight: .semibold, design: .default))
                     .lineLimit(3).multilineTextAlignment(.leading).foregroundStyle(.white)
                 HStack(spacing: 12) {
                     Button { open(anime) } label: {
@@ -453,7 +454,7 @@ struct ContentView: View {
                     .buttonStyle(.glassProminent).frame(maxWidth: .infinity)
             } else {
                 HStack {
-                    Text(settings.t("favorites")).font(.title3.bold())
+                    Text(settings.t("favorites")).font(.title3.weight(.semibold))
                     Spacer()
                     Text("\(favorites.records.count)").font(.subheadline.monospacedDigit())
                         .foregroundStyle(OyakonTheme.muted)
@@ -507,7 +508,7 @@ struct ContentView: View {
 
     private func pageHeading(_ title: String, subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(title).font(.system(size: 33, weight: .bold, design: .rounded))
+            Text(title).font(.system(size: 30, weight: .semibold, design: .default))
                 .tracking(arabic ? 0 : -0.8).fixedSize(horizontal: false, vertical: true)
             Text(subtitle).font(.subheadline).foregroundStyle(OyakonTheme.muted)
         }

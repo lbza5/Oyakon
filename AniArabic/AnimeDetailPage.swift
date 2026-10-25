@@ -67,6 +67,9 @@ struct AnimeDetailView: View {
     @State private var showToast = false
     @State private var showPlayer = false
     @State private var playingStream: Stream?
+    @State private var verifyingStream = false
+    @State private var playbackRequestID = UUID()
+    @State private var playbackError: String?
     @State private var expandedSynopsis = false
 
     private var favorite: Bool {
@@ -104,7 +107,7 @@ struct AnimeDetailView: View {
                     }
                     HStack(spacing: 8) {
                         Text(settings.t("episodes"))
-                            .font(.system(.title2, design: .rounded).weight(.bold))
+                            .font(.system(.title2, design: .default).weight(.semibold))
                         Spacer()
                         if !model.loadingEpisodes {
                             Text("\(model.episodes.count)")
@@ -186,8 +189,20 @@ struct AnimeDetailView: View {
         .fullScreenCover(isPresented: $showPlayer, onDismiss: stopPlayback) {
             if let stream = playingStream {
                 NativePlayerScreen(route: route, model: model, stream: stream)
+                    .id("\(route.provider)|\(route.anime.id)|\(stream.playableURL)")
                     .environmentObject(settings)
             }
+        }
+        .onChange(of: model.loadingStreams) { _, loading in
+            if loading {
+                playbackRequestID = UUID()
+                verifyingStream = false
+                playbackError = nil
+            }
+        }
+        .onDisappear {
+            playbackRequestID = UUID()
+            verifyingStream = false
         }
         .task(id: route.anime.id + "|" + route.provider) {
             await model.load(route)
@@ -222,7 +237,7 @@ struct AnimeDetailView: View {
                         .foregroundStyle(OyakonTheme.muted)
                 }
                 Text(route.anime.displayTitle(for: settings.language))
-                    .font(.system(.largeTitle, design: .rounded).weight(.bold))
+                    .font(.system(.largeTitle, design: .default).weight(.semibold))
                     .tracking(-0.8)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -290,7 +305,7 @@ struct AnimeDetailView: View {
                         .accessibilityHidden(true)
                     } else {
                         Text(episode.localizedLabel(for: settings.language))
-                            .font(.system(.title3, design: .rounded).weight(.semibold).monospacedDigit())
+                            .font(.system(.title3, design: .default).weight(.semibold).monospacedDigit())
                             .foregroundStyle(active ? OyakonTheme.cyan : OyakonTheme.muted)
                             .frame(minWidth: 36, minHeight: 42)
                     }
@@ -355,7 +370,7 @@ struct AnimeDetailView: View {
                         ForEach(model.streams) { link in
                             VStack(spacing: 9) {
                                 Button {
-                                    play(link)
+                                    Task { await play(link) }
                                 } label: {
                                     Label("\(settings.t("playInternal")) • \(link.name)",
                                           systemImage: "play.fill")
@@ -366,6 +381,7 @@ struct AnimeDetailView: View {
                                         .foregroundStyle(OyakonTheme.background)
                                 }
                                 .buttonStyle(.plain)
+                                .disabled(verifyingStream)
                                 // One first-party playback path: no external VLC dependency.
                                 // Quality/server selection remains in the native AVKit player.
                                 Text(settings.language == .arabic
@@ -375,6 +391,20 @@ struct AnimeDetailView: View {
                                     .foregroundStyle(OyakonTheme.muted)
                                     .multilineTextAlignment(.leading)
                             }
+                        }
+                        if verifyingStream {
+                            Label(settings.language == .arabic
+                                  ? "جارٍ التأكد من رابط الفيديو..."
+                                  : "Checking playable video link...",
+                                  systemImage: "waveform.path")
+                                .font(.subheadline)
+                                .foregroundStyle(settings.accentColor)
+                        }
+                        if let playbackError {
+                            Label(playbackError, systemImage: "exclamationmark.triangle")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         Text(settings.language == .arabic
                              ? "في حال تعذّر التشغيل، استخدم إعادة المحاولة داخل المشغّل."
@@ -416,14 +446,29 @@ struct AnimeDetailView: View {
         }
     }
 
-    private func play(_ stream: Stream) {
-        guard let url = URL(string: stream.playableURL),
-              ["https", "http"].contains(url.scheme?.lowercased() ?? "") else {
-            copy(stream)
-            return
+    private func play(_ stream: Stream) async {
+        guard !verifyingStream, let episodeID = model.selected?.id else { return }
+        let requestID = UUID()
+        playbackRequestID = requestID
+        verifyingStream = true
+        playbackError = nil
+        defer {
+            if playbackRequestID == requestID { verifyingStream = false }
         }
-        playingStream = stream
-        showPlayer = true
+        let candidates = [stream] + model.streams.filter { $0.id != stream.id }
+        do {
+            let verified = try await StreamProbe.firstPlayable(in: candidates)
+            guard !Task.isCancelled, playbackRequestID == requestID,
+                  model.selected?.id == episodeID else { return }
+            playingStream = verified.stream
+            showPlayer = true
+        } catch {
+            guard !Task.isCancelled, playbackRequestID == requestID,
+                  model.selected?.id == episodeID else { return }
+            playbackError = settings.language == .arabic
+                ? "المصدر لم يرجع فيديو صالحاً. اختر حلقة أو مصدراً آخر. (\(error.localizedDescription))"
+                : error.localizedDescription
+        }
     }
 
     private func stopPlayback() {

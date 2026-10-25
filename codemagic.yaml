@@ -1,0 +1,132 @@
+# OYAKON 1.6 — native SwiftUI unsigned iOS build on Codemagic.
+# Auto-build on source pushes to the OYAKON 1.6 branch only; other branches and docs do not trigger.
+# No Apple certificates or GitHub Actions required. The IPA requires external signing.
+workflows:
+  oyakon-ios-unsigned:
+    name: OYAKON 1.6 — Unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    # Only source changes on this single development branch build automatically.
+    # Pull requests, tags, main, backend-only changes, and markdown don't consume minutes.
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: 'fix/oyakon-v1-6-playback-providers-oroboros'
+          include: true
+          source: true
+      cancel_previous_builds: true
+    when:
+      changeset:
+        includes:
+          - 'AniArabic/'
+          - 'Branding/'
+          - 'project.yml'
+          - 'scripts/prepare_brand.py'
+          - 'codemagic.yaml'
+    environment:
+      xcode: latest
+      vars:
+        XCODE_SCHEME: "Oyakon"
+    scripts:
+      - name: Check Xcode and required tool versions
+        script: |
+          set -eu
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          python3 --version
+          test -f project.yml
+          test -f scripts/prepare_brand.py
+
+      - name: Install XcodeGen and Pillow for icon artwork
+        script: |
+          set -eu
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          python3 -m venv .venv-oyakon-build
+          .venv-oyakon-build/bin/python -m pip install --disable-pip-version-check Pillow
+          .venv-oyakon-build/bin/python scripts/prepare_brand.py
+          xcodegen generate --spec project.yml
+
+      - name: Run playback-report, model and localization regression tests
+        script: |
+          set -euo pipefail
+          mkdir -p build/codemagic-logs
+          python3 -m unittest discover -s scripts -p 'test_*.py'
+          swiftc -swift-version 5 -parse-as-library \
+            AniArabic/Core.swift \
+            AniArabic/DesignAndLocalization.swift \
+            AniArabic/CarouselPosition.swift \
+            scripts/CoreChecks.swift \
+            -o build/oyakon-core-checks \
+            2>&1 | tee build/codemagic-logs/core-checks-compile.log
+          build/oyakon-core-checks 2>&1 | tee build/codemagic-logs/core-checks-result.log
+
+      - name: Compile OYAKON for iPhone without signing
+        script: |
+          set -euo pipefail
+          mkdir -p build/codemagic-logs
+          xcodebuild \
+            -project Oyakon.xcodeproj \
+            -scheme "$XCODE_SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build/codemagic \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build 2>&1 | tee build/codemagic-logs/xcodebuild.log
+
+      - name: Package unsigned IPA and verify version
+        script: |
+          set -eu
+          APP="build/codemagic/Build/Products/Release-iphoneos/Oyakon.app"
+          test -d "$APP"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = "com.anianime.arabic"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")" = "1.6.0"
+          APP_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")"
+          mkdir -p build/unsigned-package/Payload build/artifacts
+          ditto "$APP" build/unsigned-package/Payload/Oyakon.app
+          IPA_NAME="OYAKON-v1.6.0-build${APP_BUILD}-unsigned.ipa"
+          (cd build/unsigned-package && zip -qr "../artifacts/$IPA_NAME" Payload)
+          unzip -t "build/artifacts/$IPA_NAME" | tail -n 2
+          ls -lh "build/artifacts/$IPA_NAME"
+
+    artifacts:
+      - build/artifacts/*.ipa
+      - build/codemagic-logs/*.log
+      - build/codemagic/Build/Products/Release-iphoneos/*.app
+
+  oyakon-video-simulator-qa:
+    name: OYAKON 1.6 — Native Video Frame QA (manual)
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    # No push trigger: only start manually to save free Codemagic minutes.
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install video QA tools and original branding
+        script: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          python3 -m venv .venv-oyakon-video-qa
+          .venv-oyakon-video-qa/bin/python -m pip install --disable-pip-version-check Pillow
+          .venv-oyakon-video-qa/bin/python scripts/prepare_brand.py
+          xcodegen generate --spec project.yml
+
+      - name: Test real anime provider HLS on iPhone simulator
+        script: |
+          set -euo pipefail
+          # The screenshot visual QA step imports PIL; use the same venv
+          # installed in the preparation step, not the runner's system Python.
+          export PATH="$PWD/.venv-oyakon-video-qa/bin:$PATH"
+          python3 -c "from PIL import Image, ImageStat; print('Visual QA dependencies ready')"
+          bash scripts/capture_simulator.sh
+
+    artifacts:
+      - artifacts/**/*

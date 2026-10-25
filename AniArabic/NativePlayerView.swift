@@ -8,6 +8,11 @@ final class NativePlaybackSession: ObservableObject {
     let player = AVPlayer()
     @Published private(set) var stream: Stream
     @Published private(set) var isBuffering = true
+    // Changes on EVERY reload, including retrying the same stream ID.
+    @Published private(set) var loadID = UUID()
+    @Published private(set) var isPlaying = false
+    @Published private(set) var playbackSeconds: Double = 0
+    @Published private(set) var durationSeconds: Double = 0
     @Published private(set) var failed = false
     @Published private(set) var errorDetails: String?
     @Published private(set) var finished = false
@@ -26,6 +31,7 @@ final class NativePlaybackSession: ObservableObject {
     private var subtitleGroup: AVMediaSelectionGroup?
     private var observations: [NSKeyValueObservation] = []
     private var notifications: [NSObjectProtocol] = []
+    private var positionObserver: Any?
     private var metadataTask: Task<Void, Never>?
     private var generation = UUID()
 
@@ -38,10 +44,13 @@ final class NativePlaybackSession: ObservableObject {
         generation = UUID()
         let request = generation
         self.stream = stream
+        loadID = request
         failed = false
         errorDetails = nil
         finished = false
         isBuffering = true
+        playbackSeconds = 0
+        durationSeconds = 0
         audioOptions = []; subtitleOptions = []
         audioGroup = nil; subtitleGroup = nil
         selectedAudio = -1; selectedSubtitle = -1
@@ -76,12 +85,25 @@ final class NativePlaybackSession: ObservableObject {
                 self.isBuffering = !self.failed && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
             }
         })
-        observations.append(player.observe(\.rate, options: [.new]) { [weak self] player, _ in
+        observations.append(player.observe(\.rate, options: [.initial, .new]) { [weak self] player, _ in
             Task { @MainActor [weak self] in
-                guard let self, self.generation == request, player.rate > 0 else { return }
-                if abs(self.speed - player.rate) > 0.01 { self.speed = player.rate }
+                guard let self, self.generation == request else { return }
+                self.isPlaying = player.rate > 0
+                if player.rate > 0, abs(self.speed - player.rate) > 0.01 {
+                    self.speed = player.rate
+                }
             }
         })
+        positionObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main
+        ) { [weak self] current in
+            Task { @MainActor [weak self] in
+                guard let self, self.generation == request else { return }
+                if current.seconds.isFinite { self.playbackSeconds = max(0, current.seconds) }
+                let duration = self.player.currentItem?.duration.seconds ?? 0
+                self.durationSeconds = duration.isFinite && duration > 0 ? duration : 0
+            }
+        }
         notifications.append(NotificationCenter.default.addObserver(
             forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main
         ) { [weak self] _ in
@@ -119,7 +141,7 @@ final class NativePlaybackSession: ObservableObject {
                     if shouldPlay { self.player.play() }
                 }
             }
-        } else if !preservePosition || shouldPlay {
+        } else if shouldPlay {
             player.play()
         }
     }
@@ -173,7 +195,9 @@ final class NativePlaybackSession: ObservableObject {
         }
     }
 
-    func pauseForEpisodeChange() { player.pause() }
+    func togglePlayPause() {
+        if player.rate > 0 { player.pause() } else { player.play() }
+    }
 
     func stop() {
         generation = UUID()
@@ -184,12 +208,17 @@ final class NativePlaybackSession: ObservableObject {
     }
 
     private func clearObservers() {
+        if let positionObserver {
+            player.removeTimeObserver(positionObserver)
+            self.positionObserver = nil
+        }
         metadataTask?.cancel(); metadataTask = nil
         observations.forEach { $0.invalidate() }; observations = []
         notifications.forEach { NotificationCenter.default.removeObserver($0) }; notifications = []
     }
 
     deinit {
+        if let positionObserver { player.removeTimeObserver(positionObserver) }
         metadataTask?.cancel()
         observations.forEach { $0.invalidate() }
         notifications.forEach { NotificationCenter.default.removeObserver($0) }
@@ -236,6 +265,33 @@ private struct NativeVideoSurface: UIViewControllerRepresentable {
     }
 }
 
+/// AVPlayerLayer uses a different UIKit presentation path. Useful on devices
+/// where AVPlayerViewController displays a black surface despite valid HLS.
+private struct CompatibilityVideoSurface: UIViewRepresentable {
+    let player: AVPlayer
+
+    final class HostView: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var videoLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    }
+
+    func makeUIView(context: Context) -> HostView {
+        let view = HostView()
+        view.backgroundColor = .black
+        view.videoLayer.videoGravity = .resizeAspect
+        view.videoLayer.player = player
+        return view
+    }
+
+    func updateUIView(_ view: HostView, context: Context) {
+        if view.videoLayer.player !== player { view.videoLayer.player = player }
+    }
+
+    static func dismantleUIView(_ view: HostView, coordinator: ()) {
+        view.videoLayer.player = nil
+    }
+}
+
 struct NativePlayerScreen: View {
     let route: AnimeRoute
     @ObservedObject var model: AnimeDetailModel
@@ -244,10 +300,15 @@ struct NativePlayerScreen: View {
     @StateObject private var session: NativePlaybackSession
     @State private var optionsPresented = false
     @State private var episodeTask: Task<Void, Never>?
+    @State private var qualityTask: Task<Void, Never>?
+    @State private var recoveryTask: Task<Void, Never>?
+    @State private var playbackRequestID = UUID()
     @State private var changingEpisode = false
+    @State private var changingQuality = false
     @State private var episodeChangeFailed = false
     @State private var stalled = false
     @State private var delayedSpinner = false
+    @AppStorage("oyakon.player.useCompatibilityLayer") private var compatibilityMode = false
     @State private var attemptedStreams: Set<String> = []
     @State private var pendingEpisode: Episode?
     @State private var currentEpisode: Episode?
@@ -269,8 +330,41 @@ struct NativePlayerScreen: View {
         NavigationStack {
             ZStack {
                 Color.black.ignoresSafeArea()
-                NativeVideoSurface(player: session.player)
-                if changingEpisode || (delayedSpinner && !session.failed && !stalled) {
+                if compatibilityMode {
+                    CompatibilityVideoSurface(player: session.player)
+                        .overlay(alignment: .bottom) {
+                            VStack(spacing: 9) {
+                                if session.durationSeconds > 0 {
+                                    ProgressView(value: session.playbackSeconds,
+                                                 total: session.durationSeconds)
+                                        .tint(.white)
+                                        .padding(.horizontal, 22)
+                                }
+                                HStack(spacing: 29) {
+                                    Button { session.skip(seconds: -10) } label: {
+                                        Image(systemName: "gobackward.10")
+                                    }
+                                    Button { session.togglePlayPause() } label: {
+                                        Image(systemName: session.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                                            .font(.system(size: 47))
+                                    }
+                                    Button { session.skip(seconds: 10) } label: {
+                                        Image(systemName: "goforward.10")
+                                    }
+                                }
+                                .font(.system(size: 26, weight: .medium))
+                                .foregroundStyle(.white)
+                            }
+                            .padding(.vertical, 15)
+                            .frame(maxWidth: .infinity)
+                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 10)
+                        }
+                } else {
+                    NativeVideoSurface(player: session.player)
+                }
+                if changingEpisode || changingQuality || (delayedSpinner && !session.failed && !stalled) {
                     VStack(spacing: 13) {
                         ProgressView().controlSize(.large)
                             .tint(.white)
@@ -327,9 +421,10 @@ struct NativePlayerScreen: View {
                 optionsPresented = true
             }
             if args.contains("-oyakon-player-smoke") {
-                for _ in 0..<60 {
+                for _ in 0..<120 {
                     do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
-                    if session.failed || session.player.currentTime().seconds > 2 { break }
+                    // Give the verified alternate server time to recover a failed load.
+                    if !session.failed && session.player.currentTime().seconds > 2 { break }
                 }
                 guard !Task.isCancelled else { return }
                 let seconds = session.player.currentTime().seconds
@@ -339,10 +434,7 @@ struct NativePlayerScreen: View {
                     "audioTracks": session.audioOptions.count,
                     "subtitleTracks": session.subtitleOptions.count
                 ]
-                if let data = try? JSONSerialization.data(withJSONObject: report, options: .prettyPrinted),
-                   let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
-                    try? data.write(to: directory.appendingPathComponent("player-qa.json"), options: .atomic)
-                }
+                PlayerQAReport.write(report)
             }
             #endif
         }
@@ -356,16 +448,29 @@ struct NativePlayerScreen: View {
             if !Task.isCancelled && session.isBuffering { delayedSpinner = true }
         }
         .onChange(of: session.failed) { _, failed in
-            if failed { tryAlternateStream() }
+            if failed && !changingEpisode && !changingQuality {
+                recoveryTask?.cancel()
+                recoveryTask = Task { _ = await tryAlternateStream() }
+            }
         }
-        .task(id: session.stream.id) {
+        .task(id: session.loadID) {
+            // A fresh retry of the same server must start a fresh stall watchdog.
+            let requestID = playbackRequestID
             stalled = false
             do { try await Task.sleep(for: .seconds(18)) } catch { return }
-            guard !Task.isCancelled, !session.failed, session.isBuffering, !changingEpisode else { return }
-            if !tryAlternateStream() { stalled = true }
+            guard !Task.isCancelled, !session.failed, session.isBuffering,
+                  !changingEpisode, !changingQuality,
+                  playbackRequestID == requestID else { return }
+            let recovered = await tryAlternateStream()
+            if !Task.isCancelled && playbackRequestID == requestID && !recovered {
+                stalled = true
+            }
         }
         .onDisappear {
+            playbackRequestID = UUID()
             episodeTask?.cancel()
+            qualityTask?.cancel()
+            recoveryTask?.cancel()
             session.stop()
         }
     }
@@ -416,6 +521,10 @@ struct NativePlayerScreen: View {
                                 // Fetch fresh signed HLS URLs on retry: older tokens can expire.
                                 loadEpisode(currentEpisode)
                             } else {
+                                playbackRequestID = UUID()
+                                qualityTask?.cancel()
+                                recoveryTask?.cancel()
+                                changingQuality = false
                                 session.load(session.stream, preservePosition: false, resumePlayback: true)
                             }
                         }
@@ -449,6 +558,23 @@ struct NativePlayerScreen: View {
                 .disabled(changingEpisode || episodeIndex == nil || episodeIndex == model.episodes.count - 1)
             }
             .padding(.horizontal, 22)
+
+            Button {
+                compatibilityMode.toggle()
+            } label: {
+                Label(
+                    compatibilityMode
+                        ? copy("المشغّل الأصلي", "System player")
+                        : copy("الشاشة سوداء؟ جرّب عرضاً آخر", "Black screen? Switch video renderer"),
+                    systemImage: "rectangle.on.rectangle"
+                )
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.white.opacity(0.7))
+                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("alternateRendererButton")
         }
         .foregroundStyle(.white)
         .padding(.vertical, 4)
@@ -479,9 +605,7 @@ struct NativePlayerScreen: View {
                     Section(settings.t("quality")) {
                         ForEach(availableStreams) { stream in
                             Button {
-                                stalled = false
-                                attemptedStreams = [stream.id]
-                                session.load(stream, preservePosition: true, resumePlayback: true)
+                                selectQuality(stream)
                             } label: {
                                 HStack {
                                     Text(stream.localizedName(for: settings.language))
@@ -489,6 +613,7 @@ struct NativePlayerScreen: View {
                                     if stream.id == session.stream.id { Image(systemName: "checkmark") }
                                 }
                             }
+                            .disabled(changingEpisode)
                         }
                     }
                 }
@@ -516,6 +641,16 @@ struct NativePlayerScreen: View {
                             }
                         }
                     }
+                }
+                Section(copy("عرض الفيديو", "Video rendering")) {
+                    Toggle(isOn: $compatibilityMode) {
+                        Label(copy("وضع التوافق عند ظهور شاشة سوداء", "Compatibility mode for black screens"),
+                              systemImage: "rectangle.on.rectangle")
+                    }
+                    Text(copy("يستخدم طبقة فيديو مباشرة بدل مشغّل Apple المدمج، بنفس ملف الفيديو.",
+                              "Uses a direct video layer instead of AVPlayerViewController, with the same stream."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 if let url = URL(string: session.stream.playableURL) {
                     Section {
@@ -547,37 +682,101 @@ struct NativePlayerScreen: View {
 
     private func loadEpisode(_ next: Episode) {
         episodeTask?.cancel()
+        qualityTask?.cancel()
+        recoveryTask?.cancel()
+        let requestID = UUID()
+        playbackRequestID = requestID
         changingEpisode = true
+        changingQuality = false
         episodeChangeFailed = false
         pendingEpisode = next
-        session.pauseForEpisodeChange()
         episodeTask = Task {
+            defer {
+                if playbackRequestID == requestID { changingEpisode = false }
+            }
             await model.select(next, route: route)
-            guard !Task.isCancelled else { return }
-            changingEpisode = false
-            guard model.selected?.id == next.id, let stream = model.streams.first else {
+            guard !Task.isCancelled, playbackRequestID == requestID else { return }
+            guard model.selected?.id == next.id, !model.streams.isEmpty else {
                 episodeChangeFailed = true
                 return
             }
+            // Switching episodes must pass the same HLS validation as initial playback.
+            // A broken alternate episode should not replace the last working AVPlayerItem.
+            let verified: StreamProbe.Result
+            do {
+                verified = try await StreamProbe.firstPlayable(in: model.streams)
+            } catch {
+                guard !Task.isCancelled, playbackRequestID == requestID else { return }
+                episodeChangeFailed = true
+                return
+            }
+            guard !Task.isCancelled, playbackRequestID == requestID else { return }
             currentEpisode = next
             pendingEpisode = nil
             availableStreams = model.streams
-            attemptedStreams = [stream.id]
+            attemptedStreams = [verified.stream.id]
             stalled = false
-            session.load(stream)
+            episodeChangeFailed = false
+            session.load(verified.stream, resumePlayback: true)
+        }
+    }
+
+    private func selectQuality(_ stream: Stream) {
+        guard !changingEpisode else { return }
+        qualityTask?.cancel()
+        recoveryTask?.cancel()
+        let requestID = UUID()
+        playbackRequestID = requestID
+        changingQuality = true
+        let episodeID = currentEpisode?.id
+        qualityTask = Task {
+            defer {
+                if playbackRequestID == requestID { changingQuality = false }
+            }
+            do {
+                _ = try await StreamProbe.check(stream)
+                guard !Task.isCancelled, playbackRequestID == requestID,
+                      !changingEpisode, currentEpisode?.id == episodeID else { return }
+                let shouldResume = session.player.timeControlStatus != .paused || session.failed || stalled
+                stalled = false
+                episodeChangeFailed = false
+                pendingEpisode = nil
+                attemptedStreams = [stream.id]
+                session.load(stream, preservePosition: true, resumePlayback: shouldResume)
+            } catch {
+                guard !Task.isCancelled, playbackRequestID == requestID,
+                      currentEpisode?.id == episodeID else { return }
+                episodeChangeFailed = true
+            }
         }
     }
 
     @discardableResult
-    private func tryAlternateStream() -> Bool {
+    private func tryAlternateStream() async -> Bool {
+        let initiatingLoad = session.loadID
+        let initiatingRequest = playbackRequestID
         attemptedStreams.insert(session.stream.id)
-        guard let alternative = availableStreams.first(where: { !attemptedStreams.contains($0.id) }) else {
-            return false
+
+        // Some sources advertise dead/missing HLS qualities. Do NOT feed
+        // another unverified URL to AVPlayer after one has already failed.
+        for alternative in availableStreams where !attemptedStreams.contains(alternative.id) {
+            guard !Task.isCancelled, !changingEpisode,
+                  playbackRequestID == initiatingRequest,
+                  session.loadID == initiatingLoad else { return false }
+            attemptedStreams.insert(alternative.id)
+            do {
+                _ = try await StreamProbe.check(alternative)
+                guard !Task.isCancelled, !changingEpisode,
+                      playbackRequestID == initiatingRequest,
+                      session.loadID == initiatingLoad else { return false }
+                stalled = false
+                session.load(alternative, preservePosition: true, resumePlayback: true)
+                return true
+            } catch {
+                continue
+            }
         }
-        attemptedStreams.insert(alternative.id)
-        stalled = false
-        session.load(alternative, preservePosition: false, resumePlayback: true)
-        return true
+        return false
     }
 
     private func copy(_ arabic: String, _ english: String) -> String {

@@ -2,6 +2,8 @@ import SwiftUI
 
 struct SettingsScreen: View {
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var sourceHealth: SourceHealthStore
+    @State private var showingSources = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -39,14 +41,19 @@ struct SettingsScreen: View {
                             SettingsRowLabel(title: settings.t("language"), symbol: "globe", color: settings.accentColor)
                         }
                         .accessibilityIdentifier("languagePicker")
-                        Picker(selection: $settings.provider) {
-                            ForEach(AppSource.allCases) { source in
-                                Text(source.title).tag(source.rawValue)
+                        Button { showingSources = true } label: {
+                            HStack(spacing: 10) {
+                                SettingsRowLabel(title: settings.t("provider"),
+                                                 symbol: "play.rectangle.on.rectangle",
+                                                 color: settings.accentColor)
+                                Spacer()
+                                Text(settings.providerName)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                Image(systemName: "chevron.forward")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                             }
-                        } label: {
-                            SettingsRowLabel(title: settings.t("provider"),
-                                             symbol: "dot.radiowaves.left.and.right",
-                                             color: settings.accentColor)
                         }
                         .accessibilityIdentifier("settingsSourcePicker")
                     } header: {
@@ -133,6 +140,11 @@ struct SettingsScreen: View {
         .preferredColorScheme(settings.appearance.colorScheme)
         .tint(settings.accentColor)
         .presentationDragIndicator(.visible)
+        .sheet(isPresented: $showingSources) {
+            SourceChooserView()
+                .environmentObject(settings)
+                .environmentObject(sourceHealth)
+        }
     }
 
     private func accentButton(_ accent: AppAccent) -> some View {

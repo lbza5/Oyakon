@@ -1,7 +1,7 @@
 name: Build unsigned iOS IPA
 on:
   push:
-    branches: [main, feat/oyakon-1-5-dragon-nativeplayer-i18n]
+    branches: [main, fix/oyakon-v1-6-playback-providers-oroboros]
   workflow_dispatch:
 
 concurrency:

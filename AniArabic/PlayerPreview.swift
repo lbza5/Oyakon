@@ -1,6 +1,23 @@
 #if DEBUG
 import SwiftUI
 
+enum PlayerQAReport {
+    static var runID: String? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: "-oyakon-player-qa-id"),
+              arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1]
+    }
+
+    static func write(_ report: [String: Any]) {
+        var result = report
+        result["runID"] = runID ?? ""
+        guard let bytes = try? JSONSerialization.data(withJSONObject: result, options: .prettyPrinted),
+              let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        try? bytes.write(to: directory.appendingPathComponent("player-qa.json"), options: .atomic)
+    }
+}
+
 /// Debug-only QA: test Apple's reference HLS *and* OYAKON's actual anime provider.
 struct PlayerPreview: View {
     @StateObject private var model = AnimeDetailModel()
@@ -65,10 +82,7 @@ struct PlayerPreview: View {
                 "reason": "Provider search, episodes, or streams request failed",
                 "error": error.localizedDescription
             ]
-            if let bytes = try? JSONSerialization.data(withJSONObject: report, options: .prettyPrinted),
-               let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
-                try? bytes.write(to: directory.appendingPathComponent("player-qa.json"), options: .atomic)
-            }
+            PlayerQAReport.write(report)
         }
     }
 }
