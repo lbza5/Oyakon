@@ -87,6 +87,7 @@ xcrun simctl status_bar "$SIMULATOR_ID" override \
 APP_PATH="build/simulator/Build/Products/Debug-iphonesimulator/Oyakon.app"
 test -d "$APP_PATH"
 run_with_timeout 120 xcrun simctl install "$SIMULATOR_ID" "$APP_PATH"
+APP_DATA="$(xcrun simctl get_app_container "$SIMULATOR_ID" com.anianime.arabic data)"
 # Stop any prior debug instance so that the splash is always captured on cold launch.
 xcrun simctl terminate "$SIMULATOR_ID" com.anianime.arabic >/dev/null 2>&1 || true
 run_with_timeout 60 xcrun simctl launch "$SIMULATOR_ID" com.anianime.arabic \
@@ -122,21 +123,34 @@ capture_screen home en home-light.png -oyakon-preview-appearance light -oyakon-p
 capture_screen search en search-dark.png -oyakon-preview-appearance dark -oyakon-preview-accent mint
 capture_screen home en settings-light.png -oyakon-preview-settings preferences -oyakon-preview-appearance light -oyakon-preview-accent sky
 capture_screen home ar settings-dark-ar.png -oyakon-preview-settings preferences -oyakon-preview-appearance dark -oyakon-preview-accent sakura
-capture_screen home en player.png -oyakon-preview-player -oyakon-player-smoke -oyakon-skip-intro
-sleep 30
-APP_DATA="$(xcrun simctl get_app_container "$SIMULATOR_ID" com.anianime.arabic data)"
-cp "$APP_DATA/Documents/player-qa.json" artifacts/player-qa.json
-python3 -c 'import json; report=json.load(open("artifacts/player-qa.json")); print(report); assert report["passed"], "Native player did not advance the Apple HLS test stream"'
+capture_player() {
+  local screenshot="$1"
+  local report="$2"
+  shift 2
+  local run_id
+  run_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+  # A failed/cold provider setup must never reuse the reference stream's result.
+  rm -f "$APP_DATA/Documents/player-qa.json"
+  capture_screen home en "$screenshot" -oyakon-preview-player -oyakon-player-smoke \
+    -oyakon-skip-intro -oyakon-player-qa-id "$run_id" "$@"
+  # Provider requests may need a cold backend start; fixed sleeps used to copy stale results.
+  python3 scripts/wait_for_player_report.py "$APP_DATA/Documents/player-qa.json" \
+    "artifacts/$report" --run-id "$run_id" --timeout 240
+}
+
+capture_player player.png player-qa.json
 capture_screen home en player-options.png -oyakon-preview-player -oyakon-preview-player-options -oyakon-skip-intro
 
 # Unlike the Apple sample stream above, this exercises real /search -> /episodes ->
 # /streams -> signed HLS relay -> AVPlayer on the iPhone simulator.
-capture_screen home en player-provider.png -oyakon-preview-player -oyakon-live-player -oyakon-player-smoke -oyakon-skip-intro
-sleep 43
-APP_DATA="$(xcrun simctl get_app_container "$SIMULATOR_ID" com.anianime.arabic data)"
-cp "$APP_DATA/Documents/player-qa.json" artifacts/player-provider-qa.json
-xcrun simctl io "$SIMULATOR_ID" screenshot artifacts/player-provider-after-playback.png
+capture_player player-provider.png player-provider-qa.json -oyakon-live-player
+for frame in 1 2 3 4 5; do
+  run_with_timeout 60 xcrun simctl io "$SIMULATOR_ID" screenshot "artifacts/player-provider-frame-$frame.png"
+  sleep 1
+done
+cp artifacts/player-provider-frame-5.png artifacts/player-provider-after-playback.png
 python3 - <<'PY'
+import glob
 import json
 from PIL import Image, ImageStat
 r=json.load(open("artifacts/player-provider-qa.json"))
@@ -144,14 +158,17 @@ print("Real anime provider playback:",r)
 assert r.get("passed"), "Provider video did not actually advance >2 seconds inside AVPlayer"
 # A timeline can advance while AVPlayer renders black frames. Screen-pixel QA
 # catches that blind spot on the real iPhone simulator without assuming codec success.
-img=Image.open("artifacts/player-provider-after-playback.png").convert("RGB")
-w,h=img.size
-center=img.crop((int(w*.19),int(h*.42),int(w*.81),int(h*.57)))
-stats=ImageStat.Stat(center)
-brightness=sum(stats.mean)/3
-contrast=sum(stats.stddev)/3
-print(f"Visible player center: brightness={brightness:.1f} contrast={contrast:.1f}")
-assert brightness > 13 and contrast > 11, "Player is advancing time but rendering mostly black!"
+visible_frames = 0
+for path in sorted(glob.glob("artifacts/player-provider-frame-*.png")):
+    img=Image.open(path).convert("RGB")
+    w,h=img.size
+    center=img.crop((int(w*.19),int(h*.42),int(w*.81),int(h*.57)))
+    stats=ImageStat.Stat(center)
+    brightness=sum(stats.mean)/3
+    contrast=sum(stats.stddev)/3
+    print(f"{path}: brightness={brightness:.1f} contrast={contrast:.1f}")
+    visible_frames += brightness > 13 and contrast > 11
+assert visible_frames > 0, "Player is advancing time but every captured video frame is mostly black!"
 PY
 
 echo 'Saved OYAKON screens and verified reference + real-provider player playback.'

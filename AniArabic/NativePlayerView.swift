@@ -141,7 +141,7 @@ final class NativePlaybackSession: ObservableObject {
                     if shouldPlay { self.player.play() }
                 }
             }
-        } else if !preservePosition || shouldPlay {
+        } else if shouldPlay {
             player.play()
         }
     }
@@ -198,8 +198,6 @@ final class NativePlaybackSession: ObservableObject {
     func togglePlayPause() {
         if player.rate > 0 { player.pause() } else { player.play() }
     }
-
-    func pauseForEpisodeChange() { player.pause() }
 
     func stop() {
         generation = UUID()
@@ -302,8 +300,11 @@ struct NativePlayerScreen: View {
     @StateObject private var session: NativePlaybackSession
     @State private var optionsPresented = false
     @State private var episodeTask: Task<Void, Never>?
-    @State private var episodeRequestID = UUID()
+    @State private var qualityTask: Task<Void, Never>?
+    @State private var recoveryTask: Task<Void, Never>?
+    @State private var playbackRequestID = UUID()
     @State private var changingEpisode = false
+    @State private var changingQuality = false
     @State private var episodeChangeFailed = false
     @State private var stalled = false
     @State private var delayedSpinner = false
@@ -363,7 +364,7 @@ struct NativePlayerScreen: View {
                 } else {
                     NativeVideoSurface(player: session.player)
                 }
-                if changingEpisode || (delayedSpinner && !session.failed && !stalled) {
+                if changingEpisode || changingQuality || (delayedSpinner && !session.failed && !stalled) {
                     VStack(spacing: 13) {
                         ProgressView().controlSize(.large)
                             .tint(.white)
@@ -420,9 +421,10 @@ struct NativePlayerScreen: View {
                 optionsPresented = true
             }
             if args.contains("-oyakon-player-smoke") {
-                for _ in 0..<60 {
+                for _ in 0..<120 {
                     do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
-                    if session.failed || session.player.currentTime().seconds > 2 { break }
+                    // Give the verified alternate server time to recover a failed load.
+                    if !session.failed && session.player.currentTime().seconds > 2 { break }
                 }
                 guard !Task.isCancelled else { return }
                 let seconds = session.player.currentTime().seconds
@@ -432,10 +434,7 @@ struct NativePlayerScreen: View {
                     "audioTracks": session.audioOptions.count,
                     "subtitleTracks": session.subtitleOptions.count
                 ]
-                if let data = try? JSONSerialization.data(withJSONObject: report, options: .prettyPrinted),
-                   let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
-                    try? data.write(to: directory.appendingPathComponent("player-qa.json"), options: .atomic)
-                }
+                PlayerQAReport.write(report)
             }
             #endif
         }
@@ -449,21 +448,29 @@ struct NativePlayerScreen: View {
             if !Task.isCancelled && session.isBuffering { delayedSpinner = true }
         }
         .onChange(of: session.failed) { _, failed in
-            if failed {
-                Task { await tryAlternateStream() }
+            if failed && !changingEpisode && !changingQuality {
+                recoveryTask?.cancel()
+                recoveryTask = Task { _ = await tryAlternateStream() }
             }
         }
         .task(id: session.loadID) {
             // A fresh retry of the same server must start a fresh stall watchdog.
+            let requestID = playbackRequestID
             stalled = false
             do { try await Task.sleep(for: .seconds(18)) } catch { return }
             guard !Task.isCancelled, !session.failed, session.isBuffering,
-                  !changingEpisode else { return }
+                  !changingEpisode, !changingQuality,
+                  playbackRequestID == requestID else { return }
             let recovered = await tryAlternateStream()
-            if !Task.isCancelled && !recovered { stalled = true }
+            if !Task.isCancelled && playbackRequestID == requestID && !recovered {
+                stalled = true
+            }
         }
         .onDisappear {
+            playbackRequestID = UUID()
             episodeTask?.cancel()
+            qualityTask?.cancel()
+            recoveryTask?.cancel()
             session.stop()
         }
     }
@@ -514,6 +521,10 @@ struct NativePlayerScreen: View {
                                 // Fetch fresh signed HLS URLs on retry: older tokens can expire.
                                 loadEpisode(currentEpisode)
                             } else {
+                                playbackRequestID = UUID()
+                                qualityTask?.cancel()
+                                recoveryTask?.cancel()
+                                changingQuality = false
                                 session.load(session.stream, preservePosition: false, resumePlayback: true)
                             }
                         }
@@ -594,19 +605,7 @@ struct NativePlayerScreen: View {
                     Section(settings.t("quality")) {
                         ForEach(availableStreams) { stream in
                             Button {
-                                Task {
-                                    // Keep the current video playing if the selected quality is broken.
-                                    do {
-                                        _ = try await StreamProbe.check(stream)
-                                        guard !Task.isCancelled else { return }
-                                        stalled = false
-                                        episodeChangeFailed = false
-                                        attemptedStreams = [stream.id]
-                                        session.load(stream, preservePosition: true, resumePlayback: true)
-                                    } catch {
-                                        episodeChangeFailed = true
-                                    }
-                                }
+                                selectQuality(stream)
                             } label: {
                                 HStack {
                                     Text(stream.localizedName(for: settings.language))
@@ -614,6 +613,7 @@ struct NativePlayerScreen: View {
                                     if stream.id == session.stream.id { Image(systemName: "checkmark") }
                                 }
                             }
+                            .disabled(changingEpisode)
                         }
                     }
                 }
@@ -682,21 +682,22 @@ struct NativePlayerScreen: View {
 
     private func loadEpisode(_ next: Episode) {
         episodeTask?.cancel()
+        qualityTask?.cancel()
+        recoveryTask?.cancel()
         let requestID = UUID()
-        episodeRequestID = requestID
+        playbackRequestID = requestID
         changingEpisode = true
+        changingQuality = false
         episodeChangeFailed = false
         pendingEpisode = next
-        session.pauseForEpisodeChange()
         episodeTask = Task {
             defer {
-                if episodeRequestID == requestID { changingEpisode = false }
+                if playbackRequestID == requestID { changingEpisode = false }
             }
             await model.select(next, route: route)
-            guard !Task.isCancelled, episodeRequestID == requestID else { return }
+            guard !Task.isCancelled, playbackRequestID == requestID else { return }
             guard model.selected?.id == next.id, !model.streams.isEmpty else {
                 episodeChangeFailed = true
-                session.player.play()
                 return
             }
             // Switching episodes must pass the same HLS validation as initial playback.
@@ -705,37 +706,71 @@ struct NativePlayerScreen: View {
             do {
                 verified = try await StreamProbe.firstPlayable(in: model.streams)
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, playbackRequestID == requestID else { return }
                 episodeChangeFailed = true
-                session.player.play()
                 return
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, playbackRequestID == requestID else { return }
             currentEpisode = next
             pendingEpisode = nil
             availableStreams = model.streams
             attemptedStreams = [verified.stream.id]
             stalled = false
             episodeChangeFailed = false
-            session.load(verified.stream)
+            session.load(verified.stream, resumePlayback: true)
+        }
+    }
+
+    private func selectQuality(_ stream: Stream) {
+        guard !changingEpisode else { return }
+        qualityTask?.cancel()
+        recoveryTask?.cancel()
+        let requestID = UUID()
+        playbackRequestID = requestID
+        changingQuality = true
+        let episodeID = currentEpisode?.id
+        qualityTask = Task {
+            defer {
+                if playbackRequestID == requestID { changingQuality = false }
+            }
+            do {
+                _ = try await StreamProbe.check(stream)
+                guard !Task.isCancelled, playbackRequestID == requestID,
+                      !changingEpisode, currentEpisode?.id == episodeID else { return }
+                let shouldResume = session.player.timeControlStatus != .paused || session.failed || stalled
+                stalled = false
+                episodeChangeFailed = false
+                pendingEpisode = nil
+                attemptedStreams = [stream.id]
+                session.load(stream, preservePosition: true, resumePlayback: shouldResume)
+            } catch {
+                guard !Task.isCancelled, playbackRequestID == requestID,
+                      currentEpisode?.id == episodeID else { return }
+                episodeChangeFailed = true
+            }
         }
     }
 
     @discardableResult
     private func tryAlternateStream() async -> Bool {
         let initiatingLoad = session.loadID
+        let initiatingRequest = playbackRequestID
         attemptedStreams.insert(session.stream.id)
 
         // Some sources advertise dead/missing HLS qualities. Do NOT feed
         // another unverified URL to AVPlayer after one has already failed.
         for alternative in availableStreams where !attemptedStreams.contains(alternative.id) {
+            guard !Task.isCancelled, !changingEpisode,
+                  playbackRequestID == initiatingRequest,
+                  session.loadID == initiatingLoad else { return false }
             attemptedStreams.insert(alternative.id)
             do {
                 _ = try await StreamProbe.check(alternative)
                 guard !Task.isCancelled, !changingEpisode,
+                      playbackRequestID == initiatingRequest,
                       session.loadID == initiatingLoad else { return false }
                 stalled = false
-                session.load(alternative, preservePosition: false, resumePlayback: true)
+                session.load(alternative, preservePosition: true, resumePlayback: true)
                 return true
             } catch {
                 continue

@@ -68,6 +68,7 @@ struct AnimeDetailView: View {
     @State private var showPlayer = false
     @State private var playingStream: Stream?
     @State private var verifyingStream = false
+    @State private var playbackRequestID = UUID()
     @State private var playbackError: String?
     @State private var expandedSynopsis = false
 
@@ -191,6 +192,17 @@ struct AnimeDetailView: View {
                     .id("\(route.provider)|\(route.anime.id)|\(stream.playableURL)")
                     .environmentObject(settings)
             }
+        }
+        .onChange(of: model.loadingStreams) { _, loading in
+            if loading {
+                playbackRequestID = UUID()
+                verifyingStream = false
+                playbackError = nil
+            }
+        }
+        .onDisappear {
+            playbackRequestID = UUID()
+            verifyingStream = false
         }
         .task(id: route.anime.id + "|" + route.provider) {
             await model.load(route)
@@ -435,17 +447,24 @@ struct AnimeDetailView: View {
     }
 
     private func play(_ stream: Stream) async {
-        guard !verifyingStream else { return }
+        guard !verifyingStream, let episodeID = model.selected?.id else { return }
+        let requestID = UUID()
+        playbackRequestID = requestID
         verifyingStream = true
         playbackError = nil
-        defer { verifyingStream = false }
+        defer {
+            if playbackRequestID == requestID { verifyingStream = false }
+        }
         let candidates = [stream] + model.streams.filter { $0.id != stream.id }
         do {
             let verified = try await StreamProbe.firstPlayable(in: candidates)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, playbackRequestID == requestID,
+                  model.selected?.id == episodeID else { return }
             playingStream = verified.stream
             showPlayer = true
         } catch {
+            guard !Task.isCancelled, playbackRequestID == requestID,
+                  model.selected?.id == episodeID else { return }
             playbackError = settings.language == .arabic
                 ? "المصدر لم يرجع فيديو صالحاً. اختر حلقة أو مصدراً آخر. (\(error.localizedDescription))"
                 : error.localizedDescription

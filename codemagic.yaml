@@ -49,10 +49,11 @@ workflows:
           .venv-oyakon-build/bin/python scripts/prepare_brand.py
           xcodegen generate --spec project.yml
 
-      - name: Run Swift model and localization regression tests
+      - name: Run playback-report, model and localization regression tests
         script: |
           set -euo pipefail
           mkdir -p build/codemagic-logs
+          python3 -m unittest discover -s scripts -p 'test_*.py'
           swiftc -swift-version 5 -parse-as-library \
             AniArabic/Core.swift \
             AniArabic/DesignAndLocalization.swift \
@@ -86,11 +87,13 @@ workflows:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = "com.anianime.arabic"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")" = "1.6.0"
+          APP_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")"
           mkdir -p build/unsigned-package/Payload build/artifacts
           ditto "$APP" build/unsigned-package/Payload/Oyakon.app
-          (cd build/unsigned-package && zip -qr ../artifacts/OYAKON-v1.6.0-unsigned.ipa Payload)
-          unzip -t build/artifacts/OYAKON-v1.6.0-unsigned.ipa | tail -n 2
-          ls -lh build/artifacts/OYAKON-v1.6.0-unsigned.ipa
+          IPA_NAME="OYAKON-v1.6.0-build${APP_BUILD}-unsigned.ipa"
+          (cd build/unsigned-package && zip -qr "../artifacts/$IPA_NAME" Payload)
+          unzip -t "build/artifacts/$IPA_NAME" | tail -n 2
+          ls -lh "build/artifacts/$IPA_NAME"
 
     artifacts:
       - build/artifacts/*.ipa

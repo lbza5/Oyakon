@@ -62,7 +62,7 @@ struct StreamProbe {
         // AVPlayer has no public support for attaching arbitrary Referer headers.
         // Such links MUST use our signed HLS relay, not a raw URL that may show black.
         if let headers = stream.headers, !headers.isEmpty,
-           stream.playback_url == nil {
+           stream.playback_url?.isEmpty != false {
             throw Failure.noPlayableStream("Source needs headers without an HLS relay")
         }
         var request = URLRequest(url: url)

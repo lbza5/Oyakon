@@ -1,13 +1,26 @@
-# OYAKON 1.1 — Sakura Glass
+# OYAKON 1.6.0 — build 18 validation
 
-The UI was rebuilt around three icon-only tabs: Home, Search and Favorites. Home features a swipeable editorial hero, poster shelf and collection shortcut. Search debounces queries, and saved titles retain their original source. Favorites can be added or removed directly from cards.
+## Changed behavior
 
-The new original app icon uses a pearl glass O, midnight blue and sakura inspired by the user's reference. The launch animation adds drifting petals, orbital glints, a light sweep and staggered lettering; Reduce Motion gets a static scene. Detail and Settings screens were rebuilt with solid reading surfaces and native Liquid Glass controls.
+- A late quality/server request cannot replace a newly selected episode or load after the player closes.
+- New episode requests keep the current video available until a replacement playlist validates. Failed requests do not forcibly resume a paused video.
+- Empty relay URLs do not bypass the check for header-dependent source URLs.
+- Every simulator playback run has a unique ID. Reference-stream results cannot be reused as proof of live-provider playback.
+- The live-provider screenshot check samples five frames to allow for a momentarily dark scene.
 
-Ko-fi is connected to the user-supplied https://ko-fi.com/oyakon through the Info.plist configuration in project.yml. About credits Joseph Fiki.
+## Verified locally
 
-Bundle ID remains com.anianime.arabic. Existing favorites v1/v2/v3 and source/language preferences are preserved. All legacy versions deduplicate provider-qualified favorites.
+- Five Python regression tests passed: stale success, delayed fresh results, provider failures, invalid playback clocks, and missing/partial reports.
+- Simulator capture shell syntax and YAML configuration parsing passed.
 
-CI builds the unsigned device IPA and runs favorites migration/persistence checks. A separate simulator job captures the real app in Arabic and English plus Search, Favorites and Ko-fi support. Debug routing arguments exist only in Debug builds and never substitute catalog or playback data.
+## Required before distributing build 18
 
-Physical iPhone playback, live provider availability, accessibility with VoiceOver and every Dynamic Type size remain manual QA. The HLS API/proxy and player URL path were retained.
+- Codemagic workflow `oyakon-ios-unsigned`: Swift model/localization checks, native Release compilation, bundle/version checks and unsigned IPA packaging.
+- Codemagic workflow `oyakon-video-simulator-qa` (manual): reference HLS, fresh live-provider report and visible video screenshots.
+- Physical iPhone: rapidly switch quality A → B, select the next episode during quality validation, close the player during validation, retry an expired stream, and switch renderers.
+- While paused, choose a broken quality or episode; the old video must remain paused. A successful explicit episode change starts the chosen episode.
+- Home/Search/Back navigation, favorites migration, language/appearance/accent persistence, Dynamic Type and VoiceOver.
+
+Native compilation, live simulator checks and physical-device playback are **not yet verified for build 18**. Passing the local report tests is not an Xcode build or proof that the external provider currently plays.
+
+Bundle ID remains `com.anianime.arabic`; local favorites and preferences are preserved. Ko-fi remains `https://ko-fi.com/oyakon`. Credits remain Joseph Fiki.
