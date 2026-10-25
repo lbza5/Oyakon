@@ -1,11 +1,29 @@
 # OYAKON 1.6 — native SwiftUI unsigned iOS build on Codemagic.
-# Run MANUALLY on the branch fix/oyakon-v1-6-playback-providers-oroboros.
+# Auto-build on source pushes to the OYAKON 1.6 branch only; other branches and docs do not trigger.
 # No Apple certificates or GitHub Actions required. The IPA requires external signing.
 workflows:
   oyakon-ios-unsigned:
     name: OYAKON 1.6 — Unsigned IPA
     instance_type: mac_mini_m2
     max_build_duration: 60
+    # Only source changes on this single development branch build automatically.
+    # Pull requests, tags, main, backend-only changes, and markdown don't consume minutes.
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: 'fix/oyakon-v1-6-playback-providers-oroboros'
+          include: true
+          source: true
+      cancel_previous_builds: true
+    when:
+      changeset:
+        includes:
+          - 'AniArabic/'
+          - 'Branding/'
+          - 'project.yml'
+          - 'scripts/prepare_brand.py'
+          - 'codemagic.yaml'
     environment:
       xcode: latest
       vars:
