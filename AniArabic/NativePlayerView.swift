@@ -8,6 +8,8 @@ final class NativePlaybackSession: ObservableObject {
     let player = AVPlayer()
     @Published private(set) var stream: Stream
     @Published private(set) var isBuffering = true
+    // Changes on EVERY reload, including retrying the same stream ID.
+    @Published private(set) var loadID = UUID()
     @Published private(set) var isPlaying = false
     @Published private(set) var playbackSeconds: Double = 0
     @Published private(set) var durationSeconds: Double = 0
@@ -42,6 +44,7 @@ final class NativePlaybackSession: ObservableObject {
         generation = UUID()
         let request = generation
         self.stream = stream
+        loadID = request
         failed = false
         errorDetails = nil
         finished = false
@@ -446,13 +449,18 @@ struct NativePlayerScreen: View {
             if !Task.isCancelled && session.isBuffering { delayedSpinner = true }
         }
         .onChange(of: session.failed) { _, failed in
-            if failed { tryAlternateStream() }
+            if failed {
+                Task { await tryAlternateStream() }
+            }
         }
-        .task(id: session.stream.id) {
+        .task(id: session.loadID) {
+            // A fresh retry of the same server must start a fresh stall watchdog.
             stalled = false
             do { try await Task.sleep(for: .seconds(18)) } catch { return }
-            guard !Task.isCancelled, !session.failed, session.isBuffering, !changingEpisode else { return }
-            if !tryAlternateStream() { stalled = true }
+            guard !Task.isCancelled, !session.failed, session.isBuffering,
+                  !changingEpisode else { return }
+            let recovered = await tryAlternateStream()
+            if !Task.isCancelled && !recovered { stalled = true }
         }
         .onDisappear {
             episodeTask?.cancel()
@@ -714,15 +722,26 @@ struct NativePlayerScreen: View {
     }
 
     @discardableResult
-    private func tryAlternateStream() -> Bool {
+    private func tryAlternateStream() async -> Bool {
+        let initiatingLoad = session.loadID
         attemptedStreams.insert(session.stream.id)
-        guard let alternative = availableStreams.first(where: { !attemptedStreams.contains($0.id) }) else {
-            return false
+
+        // Some sources advertise dead/missing HLS qualities. Do NOT feed
+        // another unverified URL to AVPlayer after one has already failed.
+        for alternative in availableStreams where !attemptedStreams.contains(alternative.id) {
+            attemptedStreams.insert(alternative.id)
+            do {
+                _ = try await StreamProbe.check(alternative)
+                guard !Task.isCancelled, !changingEpisode,
+                      session.loadID == initiatingLoad else { return false }
+                stalled = false
+                session.load(alternative, preservePosition: false, resumePlayback: true)
+                return true
+            } catch {
+                continue
+            }
         }
-        attemptedStreams.insert(alternative.id)
-        stalled = false
-        session.load(alternative, preservePosition: false, resumePlayback: true)
-        return true
+        return false
     }
 
     private func copy(_ arabic: String, _ english: String) -> String {

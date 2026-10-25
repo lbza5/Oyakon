@@ -49,6 +49,19 @@ workflows:
           .venv-oyakon-build/bin/python scripts/prepare_brand.py
           xcodegen generate --spec project.yml
 
+      - name: Run Swift model and localization regression tests
+        script: |
+          set -euo pipefail
+          mkdir -p build/codemagic-logs
+          swiftc -swift-version 5 -parse-as-library \
+            AniArabic/Core.swift \
+            AniArabic/DesignAndLocalization.swift \
+            AniArabic/CarouselPosition.swift \
+            scripts/CoreChecks.swift \
+            -o build/oyakon-core-checks \
+            2>&1 | tee build/codemagic-logs/core-checks-compile.log
+          build/oyakon-core-checks 2>&1 | tee build/codemagic-logs/core-checks-result.log
+
       - name: Compile OYAKON for iPhone without signing
         script: |
           set -euo pipefail
@@ -83,3 +96,30 @@ workflows:
       - build/artifacts/*.ipa
       - build/codemagic-logs/*.log
       - build/codemagic/Build/Products/Release-iphoneos/*.app
+
+  oyakon-video-simulator-qa:
+    name: OYAKON 1.6 — Native Video Frame QA (manual)
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    # No push trigger: only start manually to save free Codemagic minutes.
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install video QA tools and original branding
+        script: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          python3 -m venv .venv-oyakon-video-qa
+          .venv-oyakon-video-qa/bin/python -m pip install --disable-pip-version-check Pillow
+          .venv-oyakon-video-qa/bin/python scripts/prepare_brand.py
+          xcodegen generate --spec project.yml
+
+      - name: Test real anime provider HLS on iPhone simulator
+        script: |
+          set -euo pipefail
+          bash scripts/capture_simulator.sh
+
+    artifacts:
+      - artifacts/**/*
