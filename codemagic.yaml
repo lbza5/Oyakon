@@ -119,6 +119,10 @@ workflows:
       - name: Test real anime provider HLS on iPhone simulator
         script: |
           set -euo pipefail
+          # The screenshot visual QA step imports PIL; use the same venv
+          # installed in the preparation step, not the runner's system Python.
+          export PATH="$PWD/.venv-oyakon-video-qa/bin:$PATH"
+          python3 -c "from PIL import Image, ImageStat; print('Visual QA dependencies ready')"
           bash scripts/capture_simulator.sh
 
     artifacts:
